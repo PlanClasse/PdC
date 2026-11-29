@@ -4892,7 +4892,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.11';
+const APP_VERSION = 'v11.6.12';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -64110,7 +64110,9 @@ function _evlCalcQuestions(g, pts){
   return {total:Math.round(total*100)/100, max, complet:Q.length>0 && n===Q.length, saisies:n, niv};
 }
 /** Note sur le barème depuis les points (au demi-point), quand toutes les questions sont renseignées. Pure. */
-function _evlNoteQuestions(CQ, bareme){ return (CQ && CQ.complet && CQ.max) ? Math.round(10*CQ.total/CQ.max*(Number(bareme)||20))/10 : null; }   // V11.5.103 — au dixième
+function _evlNoteQuestions(CQ, bareme){ if(!(CQ && CQ.complet && CQ.max)) return null; const b=Number(bareme)||20;
+  if(Math.abs(CQ.max-b)<1e-9) return Math.round(CQ.total*100)/100;   // V11.6.12 — points sur le barème : la note est le total exact, sans arrondi
+  return Math.round(10*CQ.total/CQ.max*b)/10; }   // V11.5.103 — recalcul (barème adapté, questions retirées) : au dixième
 /** V11.5.103 — Barème d'une évaluation saisie par question = somme des points de la grille. Pure (modifie ev) ; rend true si changé. */
 function _evlBaremeQuestions(ev, g){
   if(!_evlParQuestion(ev, g)) return false;
