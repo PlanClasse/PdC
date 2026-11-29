@@ -1606,6 +1606,7 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 /* V11.5.100 — Mise en évidence lisible sur les cadres colorés des équipes : un contour coloré se confondait avec
    la couleur de l'équipe. Fond teinté + anneau blanc puis anneau d'une couleur qu'aucune équipe n'utilise
    (EBEP cyan, groupe rose, sélection noire sur fond jaune). */
+.seat-ebep-cats{position:absolute;top:-9px;right:6px;z-index:3;display:inline-block;padding:0 6px;box-shadow:0 0 0 1.5px #fff;border-radius:8px;background:#0891B2;color:#fff;font-size:10.5px;font-weight:800;line-height:16px;letter-spacing:.02em;pointer-events:none;white-space:nowrap}   /* V11.6.15 — type d'EBEP sur le siège surligné */
 .seat.ebep-hl-seat{outline:none;z-index:9;background:#CFFAFE!important;box-shadow:0 0 0 3px #fff,0 0 0 7px #0891B2,0 4px 12px rgba(8,145,178,.4)}
 .seat.grp-hl-seat{outline:none;z-index:9;background:#FCE7F3!important;box-shadow:0 0 0 3px #fff,0 0 0 7px #DB2777,0 4px 12px rgba(219,39,119,.35)}
 .seat.hl-seat{outline:none;z-index:10;background:#FEF08A!important;box-shadow:0 0 0 3px #fff,0 0 0 7px #111418,0 6px 16px rgba(0,0,0,.35)}
@@ -4892,7 +4893,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.14';
+const APP_VERSION = 'v11.6.15';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -40513,6 +40514,15 @@ function _ebepFicheAffichable(fiche){
   return _ebepAUneAdaptation(fiche);   // V11.4.51 — adaptations créées comprises
 }
 
+/** V11.6.15 — Types affichés sur le siège quand les EBEP sont surlignés (demande du 29/11) :
+ *  ULIS, PAP, PPRE, PPS seulement, dans cet ordre (jamais le PAI). PURE. */
+const EBEP_CATS_SIEGE=['ULIS','PAP','PPRE','PPS'];
+function _ebepCatsSiege(fiche){
+  if(!fiche) return [];
+  const brut=(Array.isArray(fiche.categories) && fiche.categories.length) ? fiche.categories : (fiche.categorie ? [fiche.categorie] : []);
+  return EBEP_CATS_SIEGE.filter(c=>brut.indexOf(c)>=0);
+}
+
 /** Le texte affiché à côté d'un élève dans la liste 🧩. Les catégories y sont
  *  FILTRÉES : un élève PAI + PAP y figure pour son PAP, sans que le PAI soit
  *  nommé. Fonction d'affichage uniquement — elle ne modifie aucune donnée. */
@@ -41239,6 +41249,10 @@ function makeSeat(idx,name,extraCls){
     nm.textContent=displayName; seat.appendChild(nm);
     try{ _delBadgeSiege(seat, name); }catch(e){}   // V11.4.0 — délégués / responsabilités
     try{ _fsBadgeSiege(seat, name); }catch(e){}    // V11.5.16 — fiche de suivi
+    if(ebepHighlightedStudents && ebepHighlightedStudents.has(name)){ try{   // V11.6.15 — type d'EBEP (ULIS, PAP, PPRE, PPS)
+      const cats=_ebepCatsSiege(_besoinFicheScoped(name));
+      if(cats.length){ const eb=document.createElement('span'); eb.className='seat-ebep-cats'; eb.textContent=cats.join(' · '); seat.appendChild(eb); }
+    }catch(e){} }
     // Status badges in normal flow (no absolute) — tight under the name
     if(keys.length>0){
       const shownKeys=keys.includes('absent')?['absent']:keys;
