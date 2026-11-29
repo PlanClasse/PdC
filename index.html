@@ -4346,7 +4346,7 @@ window._simHandleDisable = _simHandleDisable;
                 <span id="pmi-groupes-zone"></span>
                 <button class="pmcard" id="pmi-gender" onclick="toggleGenderColors();closePlusMenu()"><span class="pmcard-ic">🎨</span>F / G</button>
                 <button class="pmcard" id="pmi-pdc-proj" onclick="pdcProjeter();closePlusMenu()" title="Projeter le plan sur l’écran étendu (sans les outils)"><span class="pmcard-ic">📽</span>Projeter</button>
-                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Nouvelle salle de techno (Classique 2, îlots 7 / 8) ou ancienne salle : les deux jeux de plans sont conservés"><span class="pmcard-ic">🏫</span><span id="pmi-salle2-lb">Nouvelle salle</span></button>
+                <button class="pmcard" id="pmi-salle2" onclick="toggleSalle2();closePlusMenu()" title="Choisir la salle de techno (1 : ancienne, 2 : Classique 2 et îlots 7 / 8, 3 : salle tournée) : chaque salle garde ses plans"><span class="pmcard-ic">🏫</span><span id="pmi-salle2-lb">Salle</span></button>
               </div>
 
               <div class="pm-zone pm-zone--verifs">
@@ -4892,7 +4892,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.12';
+const APP_VERSION = 'v11.6.14';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -4918,8 +4918,8 @@ const FLOAT_DEFAULT=['EQ1','EQ4'];
 // Indices : Classique 2 = gauche EQ4→EQ7 (0-7), centre 6 tables (8-19), droite
 // EQ3, petite table, EQ2, EQ8, EQ1 (20-29). Îlots 7 = EQ4..EQ7, EQ3, EQ2, EQ1
 // (0-27) + 2 volantes (28, 29). Îlots 8 = EQ4..EQ7, EQ3, EQ2, EQ8, EQ1 (0-31).
-const S2_LAYS=['classic2','ilots7','ilots8'];
-const S2_N={classic2:30, ilots7:33, ilots8:35};   // V11.6.4 — + 3 tables individuelles dans l'allée (centre)
+const S2_LAYS=['classic2','ilots7','ilots8','classic3','ilots7s3','ilots8s3'];   // V11.6.14 — + salle 3
+const S2_N={classic2:30, ilots7:33, ilots8:35, classic3:31, ilots7s3:42, ilots8s3:47};   // V11.6.4 — + 3 tables individuelles dans l'allée (centre)
 const S2_IC8={bg:'#C2410C',bd:'#9A3412',tx:'#fff'};
 const S2_GEO={
   classic2:{tables:[
@@ -4932,6 +4932,45 @@ const S2_GEO={
   ilots8:{ilots:[{eq:'EQ4',idx:[0,1,2,3],col:'L',r:0},{eq:'EQ5',idx:[4,5,6,7],col:'L',r:1},{eq:'EQ6',idx:[8,9,10,11],col:'L',r:2},{eq:'EQ7',idx:[12,13,14,15],col:'L',r:3},
     {eq:'EQ3',idx:[16,17,18,19],col:'R',r:0},{eq:'EQ2',idx:[20,21,22,23],col:'R',r:1},{eq:'EQ8',idx:[24,25,26,27],col:'R',r:2},{eq:'EQ1',idx:[28,29,30,31],col:'R',r:3}], volantes:[], centre:[32,33,34]}
 };
+
+/* ═══ V11.6.14 — SALLE 3 : salle de techno tournée à 90° (tableau en bas, ordinateurs contre les murs) ═══
+   8 îlots en T (4 à gauche EQ4→EQ7 du fond vers le tableau, 4 à droite EQ3, EQ2, EQ8, EQ1) et 7 tables
+   individuelles dans l'allée. Chaque îlot a 5 places : 2 face à face à la table de l'ordinateur (pcA, pcB),
+   1 sur le petit côté de l'autre grande table, 2 sur son grand côté (la plus proche du tableau = « grand »,
+   l'autre = volante, remplie seulement quand il faut 5 élèves dans un îlot).
+   - Classique 3 (31) : pcA, petit côté, grand côté de chaque îlot (0-23) + les 7 places de l'allée (24-30),
+     toutes remplies par le placement automatique.
+   - Îlots 8 (47) : îlot k = [pcA, pcB, petit, grand] (4k…4k+3), volantes 32-39 (une par îlot), allée 40-46.
+   - Îlots 7 (42) : sans l'îlot de l'EQ8 ; îlots 0-27, volantes 28-34, allée 35-41.
+   L'allée reste en placement manuel en îlots. pos = position « jointive » en unités de tuile (x, y) : elle sert
+   à l'affichage sans tables ET aux distances des contraintes ; posT = disposition espacée avec les tables. */
+function _s3Geo(){
+  const ORD=[['EQ4','L',0],['EQ5','L',1],['EQ6','L',2],['EQ7','L',3],['EQ3','R',0],['EQ2','R',1],['EQ8','R',2],['EQ1','R',3]];
+  const DEC=0.15, XC=2.5, XR=3.85, DY=3.5;
+  /* rôle → position jointive (gauche ; la droite est son miroir) */
+  const jointif=(col, r, role, cl)=>{ const y0=r*DY;
+    if(col==='L') return ({pcA:[0,y0], pcB:[0,y0+1], petit:[1,y0], vol:[1+DEC,y0+1], grand:[1+DEC, cl ? y0+1 : y0+2]})[role];
+    return ({pcA:[XR+1+DEC,y0], pcB:[XR+1+DEC,y0+1], petit:[XR+DEC,y0], vol:[XR,y0+1], grand:[XR, cl ? y0+1 : y0+2]})[role]; };
+  const espace=(col, r, role)=>{ const y0=r*3.6, c=(col==='L') ? [0,1.12,2.24] : [7,5.88,4.76];
+    return ({pcA:[c[0],y0], pcB:[c[0],y0+2.16], petit:[c[1],y0], vol:[c[2],y0+1.08], grand:[c[2],y0+2.16]})[role]; };
+  const tablesT=ORD.map(([eq,col,r])=>{ const y0=r*3.6, c=(col==='L') ? [0,1.12] : [7,5.88];
+    return {eq, pc:{x:c[0]+0.04, y:y0+1.12, w:0.92, h:0.92, ecran:(col==='L') ? 'g' : 'd'}, t2:{x:c[1]+0.28, y:y0+1.1, w:0.44, h:1.98}}; });
+  const allee=(k)=>[XC, k*12.5/6], alleeT=(k)=>[3.5, k*13.96/6];
+  const mk=(roles, avecE8, cl)=>{
+    const G={s3:true, DEC, CM:6, CMT:8, RM:12.5, devMin:cl ? 11.5 : 10.5, vueMin:7, pos:{}, posT:{}, eqDe:{}, tablesT:tablesT.filter(t=>avecE8 || t.eq!=='EQ8')};
+    let n=0; const L=[];
+    ORD.forEach(([eq,col,r])=>{ if(!avecE8 && eq==='EQ8') return; const u={eq, col, r, idx:[]};
+      roles.forEach(ro=>{ const i=n++; u.idx.push(i); G.pos[i]=jointif(col, r, ro, cl); G.posT[i]=espace(col, r, ro); G.eqDe[i]=eq; });
+      L.push(u); });
+    if(cl){ G.tables=L; G.centre=[]; G.centreAuto=true;
+      for(let k=0;k<7;k++){ const i=n++; G.centre.push(i); G.pos[i]=allee(k); G.posT[i]=alleeT(k); G.tables.push({lbl:'Allée', idx:[i]}); } }
+    else { G.ilots=L; G.volantes=[]; G.volEq=[];
+      ORD.forEach(([eq,col,r])=>{ if(!avecE8 && eq==='EQ8') return; const i=n++; G.volantes.push(i); G.volEq.push(eq); G.pos[i]=jointif(col, r, 'vol'); G.posT[i]=espace(col, r, 'vol'); G.eqDe[i]=eq; });
+      G.centre=[]; for(let k=0;k<7;k++){ const i=n++; G.centre.push(i); G.pos[i]=allee(k); G.posT[i]=alleeT(k); } }
+    G.n=n; return G; };
+  return {classic3:mk(['pcA','petit','grand'], true, true), ilots8s3:mk(['pcA','pcB','petit','grand'], true, false), ilots7s3:mk(['pcA','pcB','petit','grand'], false, false)};
+}
+Object.assign(S2_GEO, _s3Geo());
 
 // V020-v181.8.0 — PdC Universel : registre des layouts disponibles.
 // Porté de PdC_Universel v001. Additif, lu uniquement quand
@@ -20724,10 +20763,15 @@ const _PAL_OUTILS_COURS = [
    kw:'projeter plan classe projection vidéoprojecteur écran étendu tbi places',
    precond:()=>(_palPlanOuvert()?{ok:true}:{ok:false, why:'Ouvrez d\'abord un plan de classe'}),
    run:()=>{ pdcProjeter(); }},   // V11.5.83
-  {id:'act-salle2', icon:'🏫', label:'Nouvelle salle / ancienne salle',
-   sub:'Classique 2 et îlots 7 / 8, ou les plans historiques (rien n’est effacé)',
-   kw:'salle nouvelle ancienne classique 2 ilots 7 8 huit sept disposition techno plan',
-   run:()=>{ toggleSalle2(); }},   // V11.5.94
+  {id:'act-salle2', icon:'🏫', label:'Choisir la salle (1, 2 ou 3)',
+   sub:'Ancienne salle, salle 2 (Classique 2, îlots 7 / 8) ou salle 3 (salle tournée) ; rien n’est effacé',
+   kw:'salle nouvelle ancienne classique 2 3 ilots 7 8 huit sept disposition techno plan choisir changer',
+   run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14
+  {id:'act-salle3-tables', icon:'🪑', label:'Salle 3 : afficher / masquer les tables',
+   sub:'Tables dessinées pour l’expliquer aux élèves, ou tuiles jointives',
+   kw:'tables table afficher masquer salle 3 dessin explication premiers cours tuiles',
+   precond:()=>((typeof _s2Est==='function' && S2_GEO[layout] && S2_GEO[layout].s3 && _palPlanOuvert()) ? {ok:true} : {ok:false, why:'Ouvrez un plan de la salle 3'}),
+   run:()=>{ _s3BasculerTables(); }},   // V11.6.14
   {id:'act-salle2-reprendre', icon:'↺', label:'Reprendre le plan de l’ancienne salle',
    sub:'Classique → Classique 2, îlots → îlots 7 / 8 (l’ancien plan reste intact)',
    kw:'reprendre copier transferer ancien plan classique 2 ilots salle nouvelle',
@@ -43152,7 +43196,7 @@ function renderApp(){
     // l'onclick=toggleLayout perdu en mode ON, et normalise layout (si on sortait
     // d'un custom, layout pouvait être 'customN' → ramener à 'classic').
     if(layout!=='classic' && layout!=='ilots' && !(typeof _s2Est==='function' && _s2Est(layout))) layout='classic';
-    if(typeof _s2Normaliser==='function') layout=_s2Normaliser(layout, _s2Actif(), _s2NbIlots(getCls()));   // V11.5.94 — nouvelle salle
+    if(typeof _s2Normaliser==='function') layout=_s2Normaliser(layout, _s2Actif(), _s2NbIlots(getCls()), _s2Salle());   // V11.5.94 — nouvelle salle ; V11.6.14 — salle 3
     const _bl=document.getElementById('btn-lay');
     if(_bl){
       _bl.style.background='#F0FAF0';
@@ -43166,7 +43210,7 @@ function renderApp(){
       _bl.onclick=toggleLayout;
     }
     document.getElementById('btn-lay').textContent=(typeof _s2BoutonLay==='function') ? _s2BoutonLay() : (layout==='classic'?'⬡ Îlots':'⊞ Classique');
-    { const _ps=document.getElementById('pmi-salle2-lb'); if(_ps) _ps.textContent=_s2Actif() ? 'Ancienne salle' : 'Nouvelle salle'; }
+    { const _ps=document.getElementById('pmi-salle2-lb'); if(_ps) _ps.textContent='Salle '+_s2Salle(); }   // V11.6.14 — ouvre le choix des salles
   }
   const bv=document.getElementById('btn-vue');
   bv.textContent=flipped?'↺ Vue prof':'↻ Vue élève'; bv.classList.toggle('act',flipped);
@@ -49297,10 +49341,14 @@ const D_ORDER=['EQ3','EQ2','EQ1'];
 
 /* ── V11.5.94 — NOUVELLE SALLE (Classique 2, îlots 7 / 8) ─────────────────── */
 function _s2Est(l){ return S2_LAYS.indexOf(l)>=0; }
-function _s2EstIlots(l){ return l==='ilots7' || l==='ilots8'; }
-function _s2Actif(){ return !!(typeof S!=='undefined' && S && S.reglages && S.reglages.salle2); }
+function _s2EstIlots(l){ return l==='ilots7' || l==='ilots8' || l==='ilots7s3' || l==='ilots8s3'; }
+function _s2Actif(){ return !!(typeof S!=='undefined' && S && S.reglages && (S.reglages.salle2 || S.reglages.salle3)); }
+/** V11.6.14 — salle active : 1 (ancienne, plans historiques), 2 (Classique 2, îlots 7 / 8) ou 3 (salle tournée). */
+function _s2Salle(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3 ? 3 : r.salle2 ? 2 : 1; }
+/** V11.6.14 — salle 3 : tables dessinées (explication des premiers cours) ; par défaut oui. */
+function _s3Tables(){ const r=(typeof S!=='undefined' && S && S.reglages) || {}; return r.salle3Tables!==false; }
 function _s2NbIlots(h){ return (h && h.nbIlots===8) ? 8 : 7; }
-function _s2IlotsDe(h){ return _s2NbIlots(h)===8 ? 'ilots8' : 'ilots7'; }
+function _s2IlotsDe(h){ const s3=!!(typeof S!=='undefined' && S && S.reglages && S.reglages.salle3); return _s2NbIlots(h)===8 ? (s3 ? 'ilots8s3' : 'ilots8') : (s3 ? 'ilots7s3' : 'ilots7'); }
 /** Places d'une géométrie de la nouvelle salle (créées / complétées à la volée). */
 function _s2Seats(h, l){
   const n=S2_N[l]||N_SEATS;
@@ -49319,17 +49367,18 @@ function _s2Map(h, fn){
 }
 function _s2Copie(h){ const o={}; if(h && h.seatsS2 && typeof h.seatsS2==='object') Object.keys(h.seatsS2).forEach(k=>{ if(Array.isArray(h.seatsS2[k])) o[k]=h.seatsS2[k].slice(); }); return o; }
 /** Layout à afficher : on garde la famille (classique / îlots) et on passe d'une salle à l'autre. Pure. */
-function _s2Normaliser(l, actif, nb){
-  const ilots=(l==='ilots' || l==='ilots7' || l==='ilots8'), cl=(l==='classic' || l==='classic2');
+function _s2Normaliser(l, actif, nb, salle){
+  const ilots=['ilots','ilots7','ilots8','ilots7s3','ilots8s3'].indexOf(l)>=0, cl=['classic','classic2','classic3'].indexOf(l)>=0;
   if(!ilots && !cl) return l;
+  if(actif && salle===3) return ilots ? (nb===8 ? 'ilots8s3' : 'ilots7s3') : 'classic3';   // V11.6.14
   if(actif) return ilots ? (nb===8 ? 'ilots8' : 'ilots7') : 'classic2';
   return ilots ? 'ilots' : 'classic';
 }
-function _s2Libelle(l){ return ({classic:'Classique', ilots:'Îlots', classic2:'Classique 2', ilots7:'Îlots 7', ilots8:'Îlots 8'})[l] || l; }
+function _s2Libelle(l){ return ({classic:'Classique', ilots:'Îlots', classic2:'Classique 2', ilots7:'Îlots 7', ilots8:'Îlots 8', classic3:'Classique 3', ilots7s3:'Îlots 7 (salle 3)', ilots8s3:'Îlots 8 (salle 3)'})[l] || l; }
 /** Libellé du bouton de bascule (il annonce la vue d'arrivée). */
 function _s2BoutonLay(){
-  if(layout==='classic2') return '⬡ Îlots';
-  if(_s2EstIlots(layout)) return '⊞ Classique 2';
+  if(layout==='classic2' || layout==='classic3') return '⬡ Îlots';
+  if(_s2EstIlots(layout)) return /s3$/.test(layout) ? '⊞ Classique 3' : '⊞ Classique 2';
   return layout==='classic' ? '⬡ Îlots' : '⊞ Classique';
 }
 /** Unités de placement : tables de 2 (Classique 2) ou îlots ; volantes en unités seules. Pure. */
@@ -49339,12 +49388,15 @@ function _s2Unites(l, avecVolantes){
   if(avecVolantes) (G.volantes||[]).forEach(i=>U.push([i]));
   return U;
 }
-function _s2UniteDe(l, idx){ return _s2Unites(l, true).findIndex(u=>u.indexOf(idx)>=0); }
+function _s2UniteDe(l, idx){
+  const G=S2_GEO[l]; if(G && G.volEq){ const k=(G.volantes||[]).indexOf(idx); if(k>=0) return (G.ilots||[]).findIndex(u=>u.eq===G.volEq[k]); }   // V11.6.14 — volante = son îlot
+  return _s2Unites(l, true).findIndex(u=>u.indexOf(idx)>=0); }
 /** V11.5.95 — Grille virtuelle [rang, colonne] de chaque place (rang 0 = fond, dernier
  *  rang = devant), pour les distances des contraintes, comme la grille 6×5 du
  *  classique. Classique 2 : 6 rangs × 6 colonnes ; îlots : 8 rangs × 6 colonnes. Pure. */
 function _s2Grille(l){
   const G=S2_GEO[l], out={}; if(!G) return out;
+  if(G.pos){ Object.keys(G.pos).forEach(i=>{ out[i]=[G.pos[i][1], G.pos[i][0]]; }); return out; }   // V11.6.14 — salle 3 : [rang = y, colonne = x] en unités de tuile
   const cols={L:[0,1], C:[2,3], R:[4,5], P:[4,5]};
   if(G.tables){ G.tables.forEach(tb=>{ const r=(tb.col==='C') ? tb.r : (tb.col==='L') ? Math.round(tb.r*5/3) : Math.round(tb.r*5/4);
     tb.idx.forEach((i,k)=>{ out[i]=[r, cols[tb.col][k]]; }); }); return out; }
@@ -49355,7 +49407,7 @@ function _s2Grille(l){
   const Ce=G.centre||[]; if(Ce.length===3){ out[Ce[0]]=[0,3]; out[Ce[1]]=[1,3]; out[Ce[2]]=[7,2]; }   // V11.6.4 — allée (cases distinctes des volantes)
   return out;
 }
-function _s2RangMax(l){ return S2_GEO[l] && S2_GEO[l].tables ? 5 : 7; }
+function _s2RangMax(l){ if(S2_GEO[l] && S2_GEO[l].RM!=null) return S2_GEO[l].RM; return S2_GEO[l] && S2_GEO[l].tables ? 5 : 7; }
 function _s2Cheb(l, a, b){ const g=_s2Grille(l), A=g[a], B=g[b]; if(!A || !B) return 99; return Math.max(Math.abs(A[0]-B[0]), Math.abs(A[1]-B[1])); }
 /** Voisin de table : l'autre place de la table (Classique 2) ou de la même rangée de l'îlot. */
 function _s2Partenaire(l, idx){
@@ -49374,9 +49426,9 @@ function _s2Transfert(src, l){
     FLOAT_IDX.forEach((i,k)=>{ if(src[i] && libres[k]!=null) out[libres[k]]=src[i]; });
     return out;
   }
-  const g=_s2Grille(l), XO=[0,1,2.5,4,5], cand=[];
+  const g=_s2Grille(l), XO=[0,1,2.5,4,5], cand=[], kr=5/_s2RangMax(l), kc=5/((S2_GEO[l]||{}).CM||5);   // V11.6.14 — salle 3 : échelles ramenées à celles de l'ancienne salle
   for(let i=0;i<30;i++){ if(!src[i]) continue; const r=Math.floor(i/5), c=i%5;
-    Object.keys(g).forEach(j=>{ const d=Math.hypot(g[j][0]-r, g[j][1]-XO[c]); cand.push([d, Math.abs(g[j][0]-r), i, +j]); }); }
+    Object.keys(g).forEach(j=>{ const d=Math.hypot(g[j][0]*kr-r, g[j][1]*kc-XO[c]); cand.push([d, Math.abs(g[j][0]*kr-r), i, +j]); }); }
   cand.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2] || a[3]-b[3]);
   const pris=new Set(), faits=new Set();
   cand.forEach(([,,i,j])=>{ if(faits.has(i) || pris.has(j)) return; out[j]=src[i]; faits.add(i); pris.add(j); });
@@ -49435,6 +49487,8 @@ function _peEbepDuScope(){
 const S2_RATTACH={EQ4:[8,9], EQ5:[10,11], EQ2:[12,13], EQ6:[14,15], EQ1:[16,17], EQ7:[18,19], EQ3:[22,23]};
 /** Couples [place Classique 2, place îlots] pour îlots 7 ou 8. Pure. */
 function _s2Correspondance(il){
+  if(S2_GEO[il] && S2_GEO[il].s3){ const G3=S2_GEO[il], T3=S2_GEO.classic3.tables, P3=[];   // V11.6.14 — salle 3 : pcA, petit, grand gardent leur place
+    G3.ilots.forEach(x=>{ const tb=T3.find(y=>y.eq===x.eq); if(tb) P3.push([tb.idx[0], x.idx[0]], [tb.idx[1], x.idx[2]], [tb.idx[2], x.idx[3]]); }); return P3; }
   const G=S2_GEO[il], T=S2_GEO.classic2.tables, P=[]; if(!G || !G.ilots) return P;
   G.ilots.forEach(x=>{ const tb=T.find(y=>y.eq===x.eq); if(tb){ P.push([tb.idx[0], x.idx[0]], [tb.idx[1], x.idx[1]]); }
     const r=S2_RATTACH[x.eq]; if(r){ P.push([r[0], x.idx[2]], [r[1], x.idx[3]]); } });
@@ -49446,13 +49500,13 @@ function _s2Synchro(src, from, to){
   src=Array.isArray(src) ? src : []; const Gs=S2_GEO[from], Gt=S2_GEO[to], N=S2_N[to]||N_SEATS, out=Array(N).fill(null);
   if(!Gs || !Gt) return out;
   const vus=new Set(), reste=[];
-  const versIlots=(from==='classic2' && _s2EstIlots(to)), versC2=(_s2EstIlots(from) && to==='classic2');
+  const versIlots=((from==='classic2' || from==='classic3') && _s2EstIlots(to)), versC2=(_s2EstIlots(from) && (to==='classic2' || to==='classic3'));
   const P=versIlots ? _s2Correspondance(to) : versC2 ? _s2Correspondance(from).map(([a,b])=>[b,a]) : [];
   P.forEach(([a,b])=>{ const u=src[a]; if(!u || vus.has(u) || out[b]) return; out[b]=u; vus.add(u); });
   src.forEach((u,i)=>{ if(u && !vus.has(u)){ vus.add(u); reste.push([u,i]); } });
-  const gs=_s2Grille(from), gt=_s2Grille(to), Rs=_s2RangMax(from), Rt=_s2RangMax(to);
-  const V=new Set(Gt.volantes||[]), Ce=new Set(Gt.centre||[]), pos=(g, R, i)=>g[i] ? [g[i][0]/R, g[i][1]/5] : null, cand=[];
-  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? 10 : 0), r, j]); } });   // V11.6.4 — allée exclue
+  const gs=_s2Grille(from), gt=_s2Grille(to), Rs=_s2RangMax(from), Rt=_s2RangMax(to), Cs=Gs.CM||5, Ct=Gt.CM||5;   // V11.6.14 — largeur propre à chaque géométrie
+  const V=new Set(Gt.volantes||[]), Ce=new Set(Gt.centreAuto ? [] : (Gt.centre||[])), pos=(g, R, C, i)=>g[i] ? [g[i][0]/R, g[i][1]/C] : null, cand=[];
+  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, Cs, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, Ct, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? 10 : 0), r, j]); } });   // V11.6.4 — allée exclue
   cand.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
   const fait=new Set(); cand.forEach(([,r,j])=>{ if(fait.has(r) || out[j]) return; out[j]=reste[r][0]; fait.add(r); });
   return out;
@@ -49465,12 +49519,13 @@ function _s2Ilots78(src, from, to){
   const vus=new Set(), reste=[], prendre=(i)=>{ const u=src[i]; if(!u || vus.has(u)) return null; vus.add(u); return u; };
   const e8s=Gs.ilots.find(x=>x.eq==='EQ8'), e8t=Gt.ilots.find(x=>x.eq==='EQ8'), Vs=Gs.volantes||[], Vt=Gt.volantes||[];
   Gs.ilots.forEach(il=>{ const d=Gt.ilots.find(x=>x.eq===il.eq);
-    il.idx.forEach((i,k)=>{ const u=prendre(i); if(!u) return; if(d) out[d.idx[k]]=u; else if(il===e8s && k<Vt.length) out[Vt[k]]=u; else reste.push([u,i]); }); });
+    il.idx.forEach((i,k)=>{ const u=prendre(i); if(!u) return; if(d) out[d.idx[k]]=u; else if(il===e8s && k<Vt.length && !Gt.volEq) out[Vt[k]]=u; else reste.push([u,i]); }); });   /* V11.6.14 — salle 3 : l'EQ8 va aux volantes les plus proches */
+  if(Gs.volEq && Gt.volEq) Vs.forEach((i,k)=>{ const kk=Gt.volEq.indexOf(Gs.volEq[k]); if(kk>=0 && src[i] && !vus.has(src[i]) && !out[Vt[kk]]){ out[Vt[kk]]=src[i]; vus.add(src[i]); } });   // V11.6.14 — salle 3 : la volante reste à son îlot
   Vs.forEach((i,k)=>{ const u=prendre(i); if(!u) return; if(e8t && !out[e8t.idx[k]]) out[e8t.idx[k]]=u; else reste.push([u,i]); });
   const Cs=Gs.centre||[], Ct=Gt.centre||[], Ce=new Set(Ct);   // V11.6.4 — allée → allée, à la même place
   Cs.forEach((i,k)=>{ const u=prendre(i); if(!u) return; if(Ct[k]!=null) out[Ct[k]]=u; else reste.push([u,i]); });
-  const gs=_s2Grille(from), gt=_s2Grille(to), Rs=_s2RangMax(from), Rt=_s2RangMax(to), V=new Set(Vt), pos=(g, R, i)=>g[i] ? [g[i][0]/R, g[i][1]/5] : null, cand=[];
-  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? 10 : 0), r, j]); } });
+  const gs=_s2Grille(from), gt=_s2Grille(to), Rs=_s2RangMax(from), Rt=_s2RangMax(to), V=new Set(Vt), Ks=Gs.CM||5, Kt=Gt.CM||5, pos=(g, R, C, i)=>g[i] ? [g[i][0]/R, g[i][1]/C] : null, cand=[];
+  reste.forEach(([u,i],r)=>{ const a=pos(gs, Rs, Ks, i); for(let j=0;j<N;j++){ if(out[j] || Ce.has(j)) continue; const b=pos(gt, Rt, Kt, j); cand.push([(a && b ? Math.hypot(a[0]-b[0], a[1]-b[1]) : 9)+(V.has(j) ? 10 : 0), r, j]); } });
   cand.sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]);
   const fait=new Set(); cand.forEach(([,r,j])=>{ if(fait.has(r) || out[j]) return; out[j]=reste[r][0]; fait.add(r); });
   return out;
@@ -49479,10 +49534,10 @@ function _s2Reprendre78(){
   if(!_s2EstIlots(layout)) return;
   if(typeof _tempBlock==='function' && _tempBlock('la reprise îlots 7 / 8')) return;
   if(typeof _pdcPeutPlacer==='function' && !_pdcPeutPlacer(()=>_s2Reprendre78())) return;
-  const h=_s2PorteurCourant(); if(!h) return; const to=layout, from=to==='ilots8' ? 'ilots7' : 'ilots8', src=_s2Seats(h, from);
+  const h=_s2PorteurCourant(); if(!h) return; const to=layout, from=({ilots7:'ilots8', ilots8:'ilots7', ilots7s3:'ilots8s3', ilots8s3:'ilots7s3'})[to], src=_s2Seats(h, from);   // V11.6.14 — salle 3
   if(!src.some(Boolean)){ try{ showDropToast('ℹ️ Le plan '+_s2Libelle(from)+' est vide'); }catch(e){} return; }
   const go=()=>{ _s2Ecrire(h, to, _s2Ilots78(src, from, to)); saveS(); renderApp(); try{ showDropToast('⇄ '+_s2Libelle(from)+' repris en '+_s2Libelle(to)); }catch(e){} };
-  if(_s2Seats(h, to).some(Boolean)) showModal('Reprendre le plan '+_s2Libelle(from)+' ?', 'Les places actuelles de la vue '+_s2Libelle(to)+' seront remplacées par celles du plan '+_s2Libelle(from)+' (qui reste intact). Chaque équipe garde son îlot ; '+(to==='ilots8' ? 'les places volantes forment le début de l’îlot 8.' : 'l’îlot 8 passe sur les places volantes.'), go);
+  if(_s2Seats(h, to).some(Boolean)) showModal('Reprendre le plan '+_s2Libelle(from)+' ?', 'Les places actuelles de la vue '+_s2Libelle(to)+' seront remplacées par celles du plan '+_s2Libelle(from)+' (qui reste intact). Chaque équipe garde son îlot ; '+(/s3$/.test(to) ? (to==='ilots8s3' ? 'les volantes occupées vont à l’îlot 8.' : 'l’îlot 8 passe sur les places volantes.') : (to==='ilots8' ? 'les places volantes forment le début de l’îlot 8.' : 'l’îlot 8 passe sur les places volantes.')), go);
   else go();
 }
 /** Porteur des places de la nouvelle salle pour le plan affiché (groupe inter-classes, demi-groupe, classe). */
@@ -49493,7 +49548,7 @@ function _s2PorteurCourant(){
 }
 /** Choix du sens (createElement). */
 function _s2SyncChoix(){
-  const h=_s2PorteurCourant(); if(!h) return; const il=_s2IlotsDe(h), nil=_s2Libelle(il);
+  const h=_s2PorteurCourant(); if(!h) return; const il=_s2IlotsDe(h), nil=_s2Libelle(il), s3=/s3$/.test(il), cl=s3 ? 'classic3' : 'classic2', ncl=_s2Libelle(cl);   // V11.6.14
   document.getElementById('mt').textContent='Synchroniser les places';
   document.getElementById('mb').textContent='Choisissez le sens. Les places de la vue d’arrivée sont remplacées ; la vue de départ ne bouge pas.';
   document.getElementById('mok').style.display='none';
@@ -49504,14 +49559,28 @@ function _s2SyncChoix(){
     const t2=document.createElement('div'); t2.style.cssText='font-size:11px;color:var(--tx2);margin-top:2px'; t2.textContent=sous; b.appendChild(t2);
     b.onclick=()=>{ _s2Ecrire(h, to, _s2Synchro(_s2Seats(h, from), from, to)); saveS(); closeModal(); renderApp(); try{ showDropToast('⇄ '+_s2Libelle(from)+' → '+_s2Libelle(to)); }catch(e){} };
     extra.appendChild(b); };
-  btn('s2-sync-vers-ilots', 'Classique 2 → '+nil, 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', 'classic2', il);
-  btn('s2-sync-vers-classique', nil+' → Classique 2', 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, 'classic2');
+  btn('s2-sync-vers-ilots', ncl+' → '+nil, s3 ? 'Chacun garde sa place dans son îlot (ordinateur, petit côté, grand côté) ; les élèves de l’allée vont aux places libres les plus proches.' : 'Chaque îlot reçoit la grande table de l’équipe et sa table rattachée (centre ou petite table) ; table de l’équipe 8 : places volantes en îlots 7.', cl, il);
+  btn('s2-sync-vers-classique', nil+' → '+ncl, s3 ? 'Chacun garde sa place dans son îlot ; les autres vont aux places libres les plus proches (allée comprise).' : 'Chaque îlot retourne à la grande table de l’équipe et à sa table rattachée.', il, cl);
   document.getElementById('mbg').classList.add('open');
 }
 /** Positions à l'écran (et pour le PDF). o = {nb, nSt, seats}. Pure (lit les constantes du plan). */
 function _s2Placement(l, Hs, o){
   o=o||{}; const places=[], cadres=[]; const G=S2_GEO[l]; if(!G) return {w:0, h:0, places, cadres};
   const occ=(i)=>!!(o.seats && o.seats[i]);
+  if(G.s3){   // V11.6.14 — salle 3 : tuiles jointives, ou espacées avec les tables dessinées (o.tables)
+    const T=!!o.tables, PS=T ? G.posT : G.pos, CW=T ? G.CMT : G.CM, cw=(typeof CANVAS_W!=='undefined' ? CANVAS_W : 1314)-20;
+    const TW=Math.max(96, Math.min(T ? 150 : 180, Math.floor(cw/(CW+1)))), TH=Hs, top=14, X=(x)=>Math.round(10+x*TW), Y=(y)=>Math.round(top+y*TH);
+    const tables=[], tags=[], C=(eq)=>(IC[eq] || S2_IC8);
+    let maxY=0; Object.keys(PS).forEach(i=>{ maxY=Math.max(maxY, PS[i][1]); });
+    if(T) G.tablesT.forEach(t=>{ [t.pc, t.t2].forEach((r,k)=>tables.push({x:X(r.x), y:Y(r.y), w:Math.round(r.w*TW), h:Math.round(r.h*TH), ecran:k===0 ? r.ecran : ''})); });
+    (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return; const p0=PS[u.idx[0]], d=(u.col==='L'), tt=T ? G.tablesT.find(t=>t.eq===u.eq) : null;
+      const ty=tt ? tt.t2.y+0.15 : p0[1]+(G.ilots ? 2.2 : 1.25), tx=tt ? tt.t2.x+0.02 : (d ? p0[0]+0.06 : p0[0]+0.4);   // avec les tables : sur la 2e table (l'écran reste visible)
+      tags.push({x:X(tx), y:Y(ty), lbl:u.eq, c:C(u.eq).bg}); });
+    const vol=new Set(G.volantes||[]), Ce=new Set(G.centre||[]);
+    Object.keys(PS).forEach(k=>{ const i=+k, p=PS[i], eq=G.eqDe[i];
+      places.push({idx:i, x:X(p[0]), y:Y(p[1]), w:TW, h:TH, br:'var(--r2)', c:eq ? C(eq).bg : '', volante:vol.has(i), allee:Ce.has(i) && !G.centreAuto}); });
+    return {w:X(CW)+10, h:Y(maxY+1)+8, places, cadres, tables, tags};
+  }
   if(l==='classic2'){
     const TW=W, WC=Math.max(90, Math.min(140, Math.floor((CLS_W-4*TW-80)/2))), Pz=Hs+20, top=18, span=5*Pz;
     const xC=Math.round((CLS_W-2*WC)/2);
@@ -49553,7 +49622,8 @@ function _s2Placement(l, Hs, o){
 function renderSalle2(area){
   const cls=getCls(), lay=layout, seats=cls.seats||[];
   let Hs=H_BASE; seats.forEach(n=>{ if(n) Hs=Math.max(Hs, seatHeight(n)); });
-  const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats});
+  const s3=!!(S2_GEO[lay] && S2_GEO[lay].s3);
+  const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables()});
   const bar=document.createElement('div'); bar.className='s2-nb-ilots';
   bar.style.cssText='display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:12px;font-weight:700;color:var(--tx2)';
   if(_s2EstIlots(lay)){
@@ -49572,9 +49642,19 @@ function renderSalle2(area){
     rb.textContent='↺ Reprendre le plan '+(_s2EstIlots(lay) ? 'îlots' : 'classique')+' de l’ancienne salle';
     rb.title='Copie les places de l’ancienne salle dans cette vue (l’ancien plan reste intact)';
     rb.onclick=()=>_s2Reprendre(); bar.appendChild(rb); }
+  if(s3){ const tb=document.createElement('button'); tb.type='button'; tb.id='s3-tables';   // V11.6.14 — tables dessinées (premiers cours)
+    const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
+    tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
+    tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
   area.appendChild(bar);
   const wrap=document.createElement('div'); wrap.className='s2-plan';
   wrap.style.cssText='position:relative;width:'+P.w+'px;height:'+P.h+'px;flex-shrink:0';
+  (P.tables||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-table';   // V11.6.14
+    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+t.y+'px;width:'+t.w+'px;height:'+t.h+'px;background:#D6B98C;border:1.5px solid #9A7444;border-radius:4px';
+    if(t.ecran){ const e=document.createElement('div'); e.style.cssText='position:absolute;top:18%;bottom:18%;width:12px;'+(t.ecran==='g' ? 'left:4px' : 'right:4px')+';background:#6B7280;border-radius:2px'; e.title='Ordinateur'; d.appendChild(e); }
+    wrap.appendChild(d); });
+  (P.tags||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-tag';
+    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+t.y+'px;font-size:12px;font-weight:900;color:'+t.c+';background:#fff;border:1.5px solid '+t.c+';border-radius:6px;padding:0 5px;line-height:18px'; d.textContent=t.lbl; wrap.appendChild(d); });
   P.cadres.forEach(f=>{
     const fr=document.createElement('div'); fr.className='ilot-frame';
     fr.style.cssText='top:'+f.y+'px;left:'+f.x+'px;width:'+f.w+'px;height:'+f.h+'px;background:'+f.bg+';border-color:'+f.bd;
@@ -49587,7 +49667,9 @@ function renderSalle2(area){
     const s=makeSeat(p.idx, name, p.volante ? 'floating' : '');
     s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+p.h+'px;top:'+p.y+'px;left:'+p.x+'px;';
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
-    _applyGenderColor(s, name); wrap.appendChild(s);
+    _applyGenderColor(s, name);
+    if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
+    wrap.appendChild(s);
   });
   area.appendChild(wrap);
   const tab=document.createElement('div'); tab.className='tableau';
@@ -49602,12 +49684,34 @@ function _s2ChoisirNbIlots(n){
   saveS(); renderApp();
 }
 /** Active / désactive la nouvelle salle (les plans historiques restent intacts). */
-function toggleSalle2(){
+function toggleSalle2(n){
+  if(n==null){ _salleChoix(); return; }   // V11.6.14 — trois salles : on choisit
   if(!S.reglages) S.reglages={};
-  S.reglages.salle2=!S.reglages.salle2;
-  layout=_s2Normaliser(layout, S.reglages.salle2, _s2NbIlots(getCls()));
+  n=(n===2 || n===3) ? n : 1;
+  S.reglages.salle2=(n===2); S.reglages.salle3=(n===3);
+  layout=_s2Normaliser(layout, n>1, _s2NbIlots(getCls()), n);
   saveS(); renderApp();
-  try{ showDropToast(S.reglages.salle2 ? '🏫 Nouvelle salle : Classique 2 et îlots 7 / 8' : '🏫 Ancienne salle : plans historiques'); }catch(e){}
+  try{ showDropToast(n===3 ? '🏫 Salle 3 : Classique 3 et îlots 7 / 8' : n===2 ? '🏫 Salle 2 : Classique 2 et îlots 7 / 8' : '🏫 Salle 1 (ancienne salle) : plans historiques'); }catch(e){}
+}
+/** V11.6.14 — Choix de la salle (createElement). Chaque salle garde ses propres plans. */
+function _salleChoix(){
+  const cur=_s2Salle();
+  document.getElementById('mt').textContent='Salle de techno';
+  document.getElementById('mb').textContent='Chaque salle a ses propres plans ; rien n’est effacé quand vous changez de salle.';
+  document.getElementById('mok').style.display='none';
+  const extra=document.getElementById('modal-extra'); extra.textContent='';
+  [[1,'Salle 1 — ancienne salle','Plans historiques : classique 6 × 5 et 7 îlots'],[2,'Salle 2','Classique 2 (tables de 2) et îlots 7 / 8'],[3,'Salle 3','Salle tournée : Classique 3 (31 places) et îlots 7 / 8 de 4 places + 1 volante']].forEach(([n,t,st])=>{
+    const b=document.createElement('button'); b.type='button'; b.id='salle-choix-'+n;
+    b.style.cssText='width:100%;margin-top:8px;padding:8px 12px;border-radius:var(--r2);border:1.5px solid '+(n===cur ? '#1D4ED8' : 'var(--brd)')+';background:'+(n===cur ? '#EFF6FF' : 'var(--sur)')+';cursor:pointer;text-align:left;font-family:inherit';
+    const t1=document.createElement('div'); t1.style.cssText='font-size:13px;font-weight:700;color:var(--tx)'; t1.textContent=t+(n===cur ? ' ✓' : ''); b.appendChild(t1);
+    const t2=document.createElement('div'); t2.style.cssText='font-size:11px;color:var(--tx2);margin-top:2px'; t2.textContent=st; b.appendChild(t2);
+    b.onclick=()=>{ closeModal(); toggleSalle2(n); }; extra.appendChild(b); });
+  document.getElementById('mbg').classList.add('open');
+}
+function _s3BasculerTables(){
+  if(!S.reglages) S.reglages={};
+  S.reglages.salle3Tables=!_s3Tables(); saveS(); renderApp();
+  try{ showDropToast(_s3Tables() ? '🪑 Tables affichées' : '🪑 Tables masquées : tuiles jointives'); }catch(e){}
 }
 function _s2PasEncore(quoi){
   const m=quoi+' n’est pas encore disponible dans la nouvelle salle (Classique 2, îlots 7 / 8).';
@@ -49621,7 +49725,7 @@ function _s2PasEncore(quoi){
 function _s2Violations(seats, l, con, spacing){
   con=con||{}; spacing=spacing||1; const out=[]; const U=(x)=>_s2UniteDe(l, x), g=_s2Grille(l), RM=_s2RangMax(l);
   const L=(u)=>{ try{ return getSeatLabel(u); }catch(e){ return u; } };
-  const unite=(l==='classic2') ? 'table' : 'îlot', rang=(p)=>(g[p] ? g[p][0] : -1);
+  const G=S2_GEO[l]||{}, unite=(l==='classic2') ? 'table' : 'îlot', rang=(p)=>(g[p] ? g[p][0] : -1);
   const el=(con.eloigner||[]).filter(id=>id && seats.indexOf(id)>=0);
   if(el.length>=2){ const cible=Math.ceil(RM/(el.length-1));
     for(let i=0;i<el.length;i++) for(let j=i+1;j<el.length;j++){ const d=_s2Cheb(l, seats.indexOf(el[i]), seats.indexOf(el[j]));
@@ -49630,7 +49734,7 @@ function _s2Violations(seats, l, con, spacing){
     if(U(pa)===U(pb) || _s2Cheb(l,pa,pb)<=spacing) out.push({type:'separer', label:'🚫 Séparer', ids:[a,b], msg:L(a)+' ↔ '+L(b)+(U(pa)===U(pb) ? ' à la même '+(l==='classic2' ? 'table' : 'équipe') : ' trop proches')}); });
   (con.associer||[]).forEach(p=>{ const a=p&&p[0], b=p&&p[1]; if(!a||!b) return; const pa=seats.indexOf(a), pb=seats.indexOf(b); if(pa<0||pb<0) return;
     if(U(pa)!==U(pb)) out.push({type:'associer', label:'🤝 Associer', ids:[a,b], msg:L(a)+' ↔ '+L(b)+' pas à la même '+(l==='classic2' ? 'table' : 'équipe')}); });
-  const devMin=(l==='classic2') ? RM : RM-1, vueMin=(l==='classic2') ? RM-2 : RM-3;
+  const devMin=(G.devMin!=null) ? G.devMin : (l==='classic2') ? RM : RM-1, vueMin=(G.vueMin!=null) ? G.vueMin : (l==='classic2') ? RM-2 : RM-3;   // V11.6.14 — salle 3 : îlots de devant / 2 rangées d'îlots
   (con.devant||[]).forEach(id=>{ if(!id) return; const p=seats.indexOf(id); if(p>=0 && rang(p)<devMin) out.push({type:'devant', label:'👁 Devant', ids:[id], msg:L(id)+' n\'est pas devant'}); });
   (con.vueLimitee||[]).forEach(id=>{ if(!id) return; const p=seats.indexOf(id); if(p>=0 && rang(p)<vueMin) out.push({type:'vueLimitee', label:'👁‍🗨 Vue 1-3', ids:[id], msg:L(id)+' trop loin du tableau'}); });
   (con.isoler||[]).forEach(id=>{ if(!id) return; const p=seats.indexOf(id); if(p<0) return; const q=_s2Partenaire(l,p);
@@ -49645,7 +49749,7 @@ function _s2PlacementAleatoire(eleves, l, con, opts, aleat){
   opts=opts||{}; con=con||{}; const rnd=aleat||Math.random;
   const G=S2_GEO[l], N=S2_N[l]||N_SEATS, g=_s2Grille(l), RM=_s2RangMax(l);
   const vol=(G.volantes||[]);
-  const avecVol=vol.length>0 && (eleves.length>N-vol.length-(G.centre||[]).length || (con.isoler||[]).some(Boolean));   // volantes ouvertes aux élèves à isoler ; V11.6.4 : l'allée ne compte pas
+  const avecVol=vol.length>0 && (eleves.length>N-vol.length-(G.centreAuto ? 0 : (G.centre||[]).length) || (con.isoler||[]).some(Boolean));   // volantes ouvertes aux élèves à isoler ; V11.6.4 : l'allée ne compte pas
   const shuffle=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
   const sexe=opts.sexe||(()=>null), grp=opts.groupeDe||(()=>null);
   const seats=Array(N).fill(null), reste=new Set(eleves), reserve=new Set();
@@ -49654,14 +49758,14 @@ function _s2PlacementAleatoire(eleves, l, con, opts, aleat){
   const poser=(u,i)=>{ seats[i]=u; reste.delete(u); };
   (opts.epingles||[]).forEach(({uid,slot})=>{ if(reste.has(uid) && slot>=0 && slot<N && !seats[slot]) poser(uid, slot); });
   const rang=(i)=>(g[i] ? g[i][0] : -1);
-  const devMin=(l==='classic2') ? RM : RM-1, vueMin=(l==='classic2') ? RM-2 : RM-3;
+  const devMin=(G.devMin!=null) ? G.devMin : (l==='classic2') ? RM : RM-1, vueMin=(G.vueMin!=null) ? G.vueMin : (l==='classic2') ? RM-2 : RM-3;
   (con.devant||[]).forEach(u=>{ if(!reste.has(u)) return; const c=shuffle([...dispo].filter(i=>libre(i) && rang(i)>=devMin)); if(c.length) poser(u, c[0]); });
   (con.vueLimitee||[]).forEach(u=>{ if(!reste.has(u)) return; const c=shuffle([...dispo].filter(i=>libre(i) && rang(i)>=vueMin)); if(c.length) poser(u, c[0]); });
   let marge=dispo.size-eleves.length;
   (con.isoler||[]).forEach(u=>{ if(!reste.has(u)) return;
     const c=shuffle([...dispo].filter(i=>{ const q=_s2Partenaire(l,i); return libre(i) && (q==null || (!seats[q] && !reserve.has(q))); }));
     if(!c.length) return; const q=_s2Partenaire(l,c[0]); poser(u, c[0]); if(q!=null && marge>0){ reserve.add(q); marge--; } });
-  const U=shuffle(_s2Unites(l, avecVol));
+  const U=G.volEq ? shuffle(_s2Unites(l, false)).concat(avecVol ? shuffle(vol.map(i=>[i])) : []) : shuffle(_s2Unites(l, avecVol));   // V11.6.14 — salle 3 : 4 par îlot d'abord, volantes ensuite
   (con.associer||[]).forEach(p=>{ const a=p&&p[0], b=p&&p[1]; if(!a||!b||!reste.has(a)||!reste.has(b)) return;
     const u=U.find(x=>x.filter(libre).length>=2); if(!u) return; const li=u.filter(libre); poser(a, li[0]); poser(b, li[1]); });
   let ordre=shuffle([...reste]);
@@ -49701,7 +49805,7 @@ function _doRandomPlaceSalle2(cls, con, mixOptions, separerSpacing){
 /** Impression PDF d'une géométrie de la nouvelle salle. */
 function _pdfBuildSalle2(cls, clsCode, nums){
   const l=layout, seats=_seatsForLayoutId(l);
-  const P=_s2Placement(l, H_BASE, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats});
+  const P=_s2Placement(l, H_BASE, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:false});
   const page=document.createElement('div'); page.className='pdfp-page';
   page.appendChild(_pdfHeader(clsCode, ' · '+_s2Libelle(l)));
   const body=document.createElement('div'); body.className='pdfp-body';
@@ -49718,6 +49822,7 @@ function _pdfBuildSalle2(cls, clsCode, nums){
     const cell=_pdfSeatCell(seats[p.idx]||null, clsCode, nums);
     cell.style.position='absolute'; cell.style.boxSizing='border-box';
     cell.style.left=pc(p.x,P.w); cell.style.top=pc(p.y,P.h); cell.style.width=pc(p.w,P.w); cell.style.height=pc(p.h,P.h);
+    if(p.c) cell.style.borderLeft='4px solid '+p.c;   // V11.6.14 — salle 3
     body.appendChild(cell);
   });
   page.appendChild(body);
@@ -51964,7 +52069,7 @@ function _doRandomPlace(cls, con, separerSpacing, mixOptions){
   }
 }
 function toggleLayout(){
-  if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? 'classic2' : _s2IlotsDe(getCls());   // V11.5.94
+  if(typeof _s2Est==='function' && (_s2Actif() || _s2Est(layout))) layout=_s2EstIlots(layout) ? (/s3$/.test(layout) ? 'classic3' : 'classic2') : _s2IlotsDe(getCls());   // V11.5.94 ; V11.6.14 — salle 3
   else layout=layout==='classic'?'ilots':'classic';
   const lbl=document.getElementById('btn-lay-lbl');
   if(lbl) lbl.textContent=(typeof _s2Libelle==='function') ? _s2Libelle(layout) : (layout==='classic'?'Classique':'Îlots');
@@ -52059,7 +52164,7 @@ function _uniPositions(c, lid){
   }
   if(typeof _s2Est==='function' && _s2Est(lid)){
     const g=_s2Grille(lid), RM=_s2RangMax(lid), n=S2_N[lid], pos=Array(n).fill(null);
-    Object.keys(g).forEach(i=>{ pos[+i]={d:1-g[i][0]/RM, x:g[i][1]/5}; });
+    const CMx=(S2_GEO[lid] && S2_GEO[lid].CM) || 5; Object.keys(g).forEach(i=>{ pos[+i]={d:1-g[i][0]/RM, x:g[i][1]/CMx}; });   // V11.6.14
     return {n, pos};
   }
   const ld=c && c.layouts && c.layouts[lid]; if(!ld) return null;
@@ -63985,7 +64090,7 @@ function _evlGroupesSousQ(L){
 function _evlTexteNombre(s){ const n=Number(String(s||'').trim().replace(/\s/g,'').replace(',','.')); return (String(s||'').trim()!=='' && isFinite(n)) ? n : null; }
 /** Lecture du texte. Pure. → {titre, niveau, seuils, questions:[{nom, max, comps:[brut], l}], poids:[{comp, q:{nom:w}}], erreurs:[{ligne, msg}]} */
 function _evlImportTexte(txt){
-  const out={titre:'', niveau:'', seuils:null, questions:[], poids:[], erreurs:[]}, vus=new Set();
+  const out={titre:'', niveau:'', seuils:null, questions:[], poids:[], ordre:null, erreurs:[]}, vus=new Set();
   String(txt||'').split(/\r?\n/).forEach((brut, k)=>{
     const L=brut.replace(/\u00A0/g,' ').trim(), n=k+1; if(!L || /^(#|\/\/)/.test(L)) return;
     let m;
@@ -63994,6 +64099,9 @@ function _evlImportTexte(txt){
     if((m=/^seuils?\s*:\s*(.+)$/i.exec(L))){ const S=m[1].split(/[\s;\/|]+/).map(x=>_evlTexteNombre(x.replace('%',''))).filter(x=>x!=null);
       if(S.length!==3 || !(0<S[0] && S[0]<S[1] && S[1]<S[2] && S[2]<=100)) out.erreurs.push({ligne:n, msg:'Seuils : trois nombres croissants entre 0 et 100'}); else out.seuils=S; return; }
     if(/^(?:sur|barème|bareme)\s*:/i.test(L)) return;   // le barème est toujours la somme des points
+    // V11.6.13 — ordre des compétences dans la grille (celui du tableau « Bilan des compétences » du document) ; sans cette ligne : ordre d'apparition dans les questions
+    if((m=/^(?:ordre|compétences|competences)\s*:\s*(.+)$/i.exec(L))){ const O=m[1].split(/\s*[,;|\t]\s*/).map(x=>x.trim()).filter(Boolean);
+      if(!O.length) out.erreurs.push({ligne:n, msg:'Ordre : « Ordre : OST 32, SFC 13.1, … »'}); else out.ordre={comps:O, ligne:n}; return; }
     if((m=/^poids\s+(.+?)\s*:\s*(.+)$/i.exec(L))){ const q={}; let ok=true;
       m[2].split(/[,;]+/).forEach(x=>{ const p=/^\s*(\S+)\s+([\d.,]+)\s*%?\s*$/.exec(x); if(!p || _evlTexteNombre(p[2])==null){ ok=false; return; } q[p[1].toLowerCase()]=_evlTexteNombre(p[2]); });
       if(!ok || !Object.keys(q).length) out.erreurs.push({ligne:n, msg:'Poids : « Poids CODE : Q1 40, Q2 60 »'}); else out.poids.push({comp:m[1].trim(), q, ligne:n}); return; }
@@ -64037,6 +64145,11 @@ function _evlGrilleDepuisTexte(txt, itemsDe, libDe, t){
   const questions=A.questions.map((q, k)=>({id:'q'+cle+k, l:q.nom+(q.l ? ' · '+q.l : ''), max:q.max, crit:q.comps.map(x=>critDe(x, q.ligne)).filter(Boolean).map(c=>c.id).filter((v,i,a)=>a.indexOf(v)===i)}));
   A.poids.forEach(P=>{ const c=critDe(P.comp, P.ligne); if(!c) return; c.pq={};
     Object.keys(P.q).forEach(qn=>{ const k=A.questions.findIndex(q=>q.nom.toLowerCase()===qn); if(k<0) return; if(questions[k].crit.indexOf(c.id)<0){ E.push({ligne:P.ligne, msg:'Poids : '+A.questions[k].nom+' ne compte pas pour '+P.comp}); return; } c.pq[questions[k].id]=P.q[qn]; }); });
+  if(A.ordre){ const rang={};   // V11.6.13 — compétences citées d'abord, dans cet ordre ; les autres ensuite, dans l'ordre d'apparition
+    A.ordre.comps.forEach((brut, k)=>{ const R=_evlResoudreComp(brut, niv, itemsDe); if(R.erreur){ E.push({ligne:A.ordre.ligne, msg:'Ordre : '+R.erreur}); return; }
+      if(!parComp[R.id]){ E.push({ligne:A.ordre.ligne, msg:'Ordre : « '+brut+' » n’est évaluée par aucune question'}); return; } if(rang[R.id]==null) rang[R.id]=k; });
+    const pos=new Map(crit.map((c,i)=>[c, i])), r=(c)=>rang[c.compId]!=null ? rang[c.compId] : 1e6+pos.get(c);
+    crit.sort((a,b)=>r(a)-r(b)); }
   if(E.length) return {erreurs:E, lu:A};
   return {lu:A, grille:{id:'gr'+cle, titre:A.titre||'Contrôle', ic:'📝', portee:niv ? {type:'niveau', val:niv} : {type:'tous', val:''}, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:(A.seuils||[25,50,80]).slice(), criteres:crit, questions, cree:Date.now(), maj:Date.now()}};
 }
@@ -64045,8 +64158,8 @@ function _evlRendreImport(corps){
   const hd=_evlEl('div','display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px'); z.appendChild(hd);
   hd.appendChild(_evlBtn('‹ Toutes les grilles','border:2px solid #111418', ()=>{ _evl.importTxt=false; _evlRendre(); }));
   hd.appendChild(_evlEl('b','font-size:18px','📋 Nouvelle grille depuis un texte'));
-  const ex='Évaluation : Chaîne d’information\nNiveau : 3e\nSeuils : 25 50 80\n\nQ1   2    SFC 14.1\nQ2   1,5  SFC 14.2\nQ3a  2    SFC 14.1\nQ3b  1    SFC 13.2\nQ4   2    SFC 14.2\nQ5   3    SFC 13.2 : Convertir une mesure\nQ6   2    SFC 13.1\nQ7   4    OST 32\nQ8   2    OST 12 (4e)\n\nPoids SFC 13.2 : Q3b 40, Q5 60';
-  z.appendChild(_evlEl('div','font-size:13.5px;color:var(--tx2);margin-bottom:8px','Une ligne par question : nom, points, compétence(s) séparées par des virgules, puis « : intitulé » si besoin. Tabulations, | et ; acceptés (tableau copié depuis Word ou Excel). « Poids » est facultatif : sans lui, chaque question compte au prorata de ses points. La note est la somme des points.'));
+  const ex='Évaluation : Chaîne d’information\nNiveau : 3e\nSeuils : 25 50 80\n\nQ1   2    SFC 14.1\nQ2   1,5  SFC 14.2\nQ3a  2    SFC 14.1\nQ3b  1    SFC 13.2\nQ4   2    SFC 14.2\nQ5   3    SFC 13.2 : Convertir une mesure\nQ6   2    SFC 13.1\nQ7   4    OST 32\nQ8   2    OST 12 (4e)\n\nPoids SFC 13.2 : Q3b 40, Q5 60\nOrdre : OST 32, SFC 13.1, SFC 13.2, SFC 14.1, SFC 14.2, OST 12 (4e)';
+  z.appendChild(_evlEl('div','font-size:13.5px;color:var(--tx2);margin-bottom:8px','Une ligne par question : nom, points, compétence(s) séparées par des virgules, puis « : intitulé » si besoin. Tabulations, | et ; acceptés (tableau copié depuis Word ou Excel). « Poids » est facultatif : sans lui, chaque question compte au prorata de ses points. « Ordre » (facultatif) range les compétences de la grille comme dans le tableau de bilan du document ; sans lui, elles suivent l’ordre des questions. La note est la somme des points.'));
   const row=_evlEl('div','display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px'); z.appendChild(row);
   const ta=_evlEl('textarea','width:100%;box-sizing:border-box;min-height:340px;font:14px/1.55 "DM Mono",Consolas,monospace;padding:10px;border:2px solid #8A9099;border-radius:10px;background:var(--sur);color:var(--tx)'); ta.id='evl-import-texte'; ta.placeholder=ex; ta.value=_evl.importVal||''; row.appendChild(ta);
   const ap=_evlEl('div','min-width:0'); ap.id='evl-import-apercu'; row.appendChild(ap);
