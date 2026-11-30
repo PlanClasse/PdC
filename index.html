@@ -4893,7 +4893,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.15';
+const APP_VERSION = 'v11.6.16';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -20768,6 +20768,11 @@ const _PAL_OUTILS_COURS = [
    sub:'Ancienne salle, salle 2 (Classique 2, îlots 7 / 8) ou salle 3 (salle tournée) ; rien n’est effacé',
    kw:'salle nouvelle ancienne classique 2 3 ilots 7 8 huit sept disposition techno plan choisir changer',
    run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14
+  {id:'act-bilan-classe', icon:'📊', label:'Bilan de la classe',
+   sub:'Cours effectués et à venir (jour par jour), progression, résultats, vie de classe — ou tapez le nom d’une classe (3E5)',
+   kw:'bilan classe avancement cours restants effectues indicateurs resultats progression jusqu date periode trimestre semestre',
+   precond:()=>(curCls && S.cl && S.cl[curCls] ? {ok:true} : {ok:false, why:'Ouvrez une classe, ou tapez son nom (ex. 3E5)'}),
+   run:()=>{ openBilanClasse(curCls); }},   // V11.6.16
   {id:'act-salle3-tables', icon:'🪑', label:'Salle 3 : afficher / masquer les tables',
    sub:'Tables dessinées pour l’expliquer aux élèves, ou tuiles jointives',
    kw:'tables table afficher masquer salle 3 dessin explication premiers cours tuiles',
@@ -20924,6 +20929,7 @@ function _palRender(query){
   // V11.5.20 — « Dans vos données » (élèves, journal, cahier de texte, bibliothèque…) dès 3 caractères.
   let _palDataTotal=0;
   if(q && typeof _rchPalette==='function'){ try{ const D=_rchPalette(q); if(D.length){ _palDataTotal=D._total; _palEntries=_palEntries.concat(D); } }catch(e){ console.warn('[palette] données', e); } }
+  if(q && typeof _bilPalette==='function'){ try{ const B=_bilPalette(q); if(B.length) _palEntries=B.concat(_palEntries); }catch(e){} }   // V11.6.16 — « 3E5 » → bilan de la classe
   _palSel=0;
   while(_palEntries[_palSel]&&_palEntries[_palSel].off) _palSel++;
   if(!_palEntries.length){
@@ -38158,7 +38164,7 @@ document.addEventListener('keydown', (e)=>{
   const a=document.activeElement;
   if(!_pdcRaccourciPlus(e.key, {ctrl:e.ctrlKey, alt:e.altKey, meta:e.metaKey}, a ? {tag:a.tagName, editable:!!a.isContentEditable} : null)) return;
   const btn=document.getElementById('btn-plus'); if(!btn || !btn.offsetParent) return;   // plan de classe affiché
-  if(document.querySelector('#evl-page,#grt-page,#aff-modal,#bn-modal,#reu-page,#rch-page,#jnl-fiche')) return;
+  if(document.querySelector('#evl-page,#grt-page,#aff-modal,#bn-modal,#reu-page,#rch-page,#jnl-fiche,#bil-fiche')) return;
   e.preventDefault();
   const m=document.getElementById('plus-menu'), dejaOuvert=!!(m && m.classList.contains('open'));
   try{ togglePlusMenu({stopPropagation(){}}); }catch(err){}
@@ -65395,6 +65401,280 @@ function _rchPalette(q){
   L.push({type:'data', icon:'→', label:'Tout voir ('+res.length+') dans la recherche', sub:'', genre:'tout', run:()=>{ _rchMemoriser(q); openRecherche(q); }});
   L._total=res.length;
   return L;
+}
+
+/* ══ V11.6.16 — BILAN D'UNE CLASSE (Ctrl+K : taper « 3E5 ») ═══════════════════════════
+   Fenêtre à onglets par-dessus l'écran en cours (comme la fiche d'un élève) :
+   Synthèse · Cours (passés / à venir, jour par jour) · Progression · Résultats ·
+   Vie de classe · À surveiller.
+   - Cours : buildYearSlots(cls) (EDT, vacances et fériés exclus, demi-groupes compris).
+     Un cours annulé (isSlotCancelled : annulation ou absence du professeur) n'est JAMAIS
+     compté : passé → « annulé », à venir → barré, hors total. Classe entière (CE) et
+     demi-groupe (½, slot.isDemi) sont comptés séparément et affichés ensemble.
+   - Fin de période : découpage de l'année (trimestres / semestres, Paramètres › Temps).
+   - Cours perdus (vacances, fériés) : resolveDay donne aussi les cours des jours de vacances.
+   Lecture seule : rien n'est écrit dans S. */
+let _bil={cls:'', onglet:'syn', per:'all', sens:'avenir', jusqu:''};
+const BIL_ONGLETS=[['syn','Synthèse'],['cours','Cours'],['prog','Progression'],['res','Résultats'],['vie','Vie de classe'],['surv','À surveiller']];
+const BIL_JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+const BIL_MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function _bilEl(tag, css, txt){ const e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; }
+function _bilJour(d){ const x=new Date(d+'T12:00:00'); return BIL_JOURS[x.getDay()]+' '+String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0'); }
+function _bilDuree(debut, fin){ const m=(t)=>{ const p=String(t||'').split(':'); return (+p[0])*60+(+p[1]||0); }; const d=m(fin)-m(debut); if(!(d>0)) return ''; const h=Math.floor(d/60), r=d%60; return h ? h+' h'+(r ? ' '+String(r).padStart(2,'0') : '') : r+' min'; }
+/** « 11 cours · 5 CE · 6 en ½ ». Pure. */
+function _bilCompte(L){ const n=(L||[]).length, d=(L||[]).filter(x=>x.isDemi).length; return n+' cours · '+(n-d)+' CE · '+d+' en ½'; }
+/** Clé « maintenant » comparable aux slotKey. Pure. */
+function _bilCleNow(now){ const d=now||new Date(); return toDateStr(d)+'_'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+/** Classe(s) reconnue(s) dans une recherche Ctrl+K : « 3E5 », « 3e5 », « bilan 3e5 ». Pure. */
+function _bilClassesDe(q, codes){
+  const t=String(q||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  return (codes||[]).filter(c=>t.indexOf(String(c).toLowerCase())>=0);
+}
+/** Entrées de la palette. */
+function _bilPalette(q){
+  let L=[]; try{ L=_bilClassesDe(q, Object.keys(S.cl||{})); }catch(e){ return []; }
+  return L.slice(0,3).map(c=>({type:'action', icon:'📊', label:'Bilan de la '+c.toUpperCase(), sub:'Avancement, cours effectués et à venir, résultats, vie de classe', kw:'', garde:true, run:()=>openBilanClasse(c)}));
+}
+/** Bornes de la période choisie (découpage de l'année, depuis la rentrée, 30 jours). */
+function _bilBornes(per){ try{ return _cahBornes(per); }catch(e){ return {du:null, au:null}; } }
+function _bilDans(d, B){ return !!d && (!B.du || d>=B.du) && (!B.au || d<=B.au); }
+/** Cours de la classe perdus entre deux dates (vacances, fériés) : jours où l'EDT a un cours. */
+function _bilPerdus(cls, du, au){
+  const out=[]; if(!du || !au) return out;
+  const cur=new Date(du+'T12:00:00'), end=new Date(au+'T12:00:00');
+  while(cur<=end){ const d=toDateStr(cur); let evs=[]; try{ evs=resolveDay(d).events||[]; }catch(e){}
+    const vus={};
+    evs.forEach(ev=>{ if(ev.cancelled) return; let ok=false, demi=false; try{ const m=resolveMapping(ev.summary);
+        if(m.type==='classe' && m.id===cls) ok=true;
+        if(m.type==='groupe'){ const g=S.groupes[m.id]||S.groupes[m.groupeId]; if(g && g.parentCls===cls){ ok=true; demi=true; } }
+        if(!ok && extractClassCode(ev.summary)===cls) ok=true; }catch(e){}
+      if(!ok) return; const b=matchBellSlot(ev.start); if(!b || !b.debut) return;
+      if(!vus[b.debut]) vus[b.debut]={date:d, debut:b.debut, isDemi:demi}; else if(demi) vus[b.debut].isDemi=true; });
+    Object.values(vus).forEach(x=>out.push(x)); cur.setDate(cur.getDate()+1); }
+  return out;
+}
+/** Tous les cours de l'année, classés : passés (faits / non enregistrés / annulés) et à venir. */
+function _bilCours(cls, now){
+  const k=_bilCleNow(now); let Y=[]; try{ Y=buildYearSlots(cls)||[]; }catch(e){}
+  return Y.map(x=>{ let an=false; try{ an=isSlotCancelled(x.dateStr, x.debut, cls); }catch(e){}
+    const passe=x.slotKey<=k; let fait=false; try{ fait=_seaEnregistree(cls, x.slotKey); }catch(e){ fait=!!x.saved; }
+    return {date:x.dateStr, slotKey:x.slotKey, debut:x.debut, fin:x.fin, isDemi:!!x.isDemi, annule:an, passe, fait}; });
+}
+/** Fins de période proposées (découpage de l'année), puis fin d'année. */
+function _bilFins(C, today){
+  const der=C.length ? C[C.length-1].date : '', out=[];
+  try{ _periodesAnnee(true).forEach(p=>{ const b=computeVgDateBounds(p.v); if(b.dateTo && b.dateTo>=today && (!der || b.dateTo<der)) out.push({v:b.dateTo, l:'Fin '+p.l+' · '+_bilJour(b.dateTo).slice(5)}); }); }catch(e){}   // une fin de période après le dernier cours : « Fin d'année » suffit
+  if(der) out.push({v:der, l:'Fin d’année · '+_bilJour(der).slice(5)});
+  return out;
+}
+/** Séance prévue (progression) dans un créneau, en court. */
+function _bilPrevue(slotKey, cls){
+  try{ const p=_fdjGetPlannedSeance(slotKey, cls); if(!p || !p.seq) return '';
+    const n=p.seq.num!=null && p.seq.num!=='' ? 'Séq. '+p.seq.num : (p.seq.titre||'');
+    const L=(p.seq.seances||[]), i=p.sean ? L.findIndex(x=>x && x.id===p.sean.id) : -1;
+    return n+(i>=0 ? ' · S'+(i+1) : '')+(p.sean && p.sean.titre ? ' — '+p.sean.titre : ''); }catch(e){ return ''; }
+}
+/** Séances enregistrées de la classe (tous ses seaux : classe et demi-groupes). */
+function _bilSeances(cls){
+  const out=[]; Object.keys(S.seances||{}).forEach(b=>{ if(b===cls || b.indexOf(cls+'|')===0) (S.seances[b]||[]).forEach(x=>{ if(x && x.slotKey) out.push(x); }); });
+  return out.sort((a,b)=>String(a.slotKey).localeCompare(String(b.slotKey)));
+}
+/** Avancement dans la progression du niveau. */
+function _bilProgression(cls){
+  let P=[]; try{ P=(getProgression(cls.replace(/\d+$/,''))||[]).slice().sort((a,b)=>(+a.ordre||0)-(+b.ordre||0)); }catch(e){}
+  const SE=_bilSeances(cls), faites=new Set(SE.filter(x=>x.seanId).map(x=>x.seanId));
+  const total=P.reduce((n,q)=>n+((q.seances||[]).length), 0), fait=P.reduce((n,q)=>n+(q.seances||[]).filter(x=>faites.has(x.id)).length, 0);
+  const der=SE.filter(x=>x.seqId).slice(-1)[0]; let iq=-1, is=-1;
+  if(der){ iq=P.findIndex(q=>q.id===der.seqId); if(iq>=0) is=(P[iq].seances||[]).findIndex(x=>x.id===der.seanId); }
+  const finies=P.filter(q=>(q.seances||[]).length && (q.seances||[]).every(x=>faites.has(x.id))).length;
+  return {P, total, fait, finies, seq:iq>=0 ? P[iq] : null, iSean:is, nSean:iq>=0 ? (P[iq].seances||[]).length : 0};
+}
+/** Résultats des évaluations de la période (grilles et notes). */
+function _bilResultats(cls, B){
+  let E=[]; try{ E=_evlPourJournal(cls)||[]; }catch(e){}
+  E=E.filter(e=>_bilDans(e.date, B));
+  const niv=[0,0,0,0], rougeEl={}, parComp={}, evs=[];
+  E.forEach(e=>{ const notes=[]; let titre='';
+    Object.keys(e.det||{}).forEach(u=>{ const d=e.det[u]; titre=titre||d.titre;
+      const m=/^([\d.,]+)\s*\/\s*([\d.,]+)$/.exec(String(d.note||'')); if(m){ const a=parseFloat(m[1].replace(',','.')), b=parseFloat(m[2].replace(',','.')); if(b>0) notes.push(a*20/b); }
+      (d.items||[]).forEach(it=>{ const k=it.nN>1 ? Math.round(it.n*3/(it.nN-1)) : 0; niv[Math.max(0,Math.min(3,k))]++;
+        const c=parComp[it.code]=parComp[it.code]||{n:0, r:0}; c.n++; if(k===0){ c.r++; rougeEl[u]=(rougeEl[u]||0)+1; } }); });
+    evs.push({date:e.date, titre:titre||'Évaluation', n:Object.keys(e.det||{}).length, moy:notes.length ? notes.reduce((a,b)=>a+b,0)/notes.length : null}); });
+  const tot=niv.reduce((a,b)=>a+b,0);
+  const fragile=Object.keys(parComp).filter(k=>parComp[k].n>=3).sort((a,b)=>parComp[b].r/parComp[b].n-parComp[a].r/parComp[a].n)[0]||'';
+  const notees=evs.filter(x=>x.moy!=null);
+  return {niv, tot, evs:evs.sort((a,b)=>String(b.date).localeCompare(String(a.date))), moy:notees.length ? notees.reduce((a,b)=>a+b.moy,0)/notees.length : null, nNotees:notees.length,
+    difficulte:Object.keys(rougeEl).filter(u=>rougeEl[u]>=3), fragile, fragilePct:fragile ? Math.round(100*parComp[fragile].r/parComp[fragile].n) : 0, aSaisir:E.filter(e=>!Object.keys(e.res||{}).length).length};
+}
+/** Vie de classe : statuts, participations, observations, TAF, cahiers. */
+function _bilVie(cls, B, eleves, now){
+  const st={}, parEl={}, abs={}; let part=0;
+  const pour=(store, f)=>Object.keys(S[store]||{}).forEach(k=>{ const p=k.split('|'); if(p[1]!==cls) return; const d=p[0].slice(0,10); if(!_bilDans(d, B)) return; f(S[store][k]||{}, d); });
+  pour('statutsCours', (m)=>Object.keys(m).forEach(u=>{ (Array.isArray(m[u]) ? m[u] : [m[u]]).filter(Boolean).forEach(x=>{ st[x]=(st[x]||0)+1; if(x==='absent') abs[u]=(abs[u]||0)+1; }); }));
+  pour('participations', (m)=>Object.keys(m).forEach(u=>{ part+=(+m[u]||0); }));
+  const lim=toDateStr(new Date((now||new Date()).getTime()-30*86400e3)), vus=new Set();
+  Object.keys(S.obsCours||{}).forEach(k=>{ const p=k.split('|'); if(p[1]!==cls || p[0].slice(0,10)<lim) return; Object.keys(S.obsCours[k]||{}).forEach(u=>{ if(String(S.obsCours[k][u]||'').trim()) vus.add(u); }); });
+  const taf=_bilSeances(cls).filter(x=>_bilDans(x.date || String(x.slotKey).slice(0,10), B) && ((Array.isArray(x.tafs) && x.tafs.some(t=>String(t||'').trim())) || String(x.taf||'').trim())).length;
+  let cah=null; try{ const D=_cahDonnees(_bil.per), L=(D.parCls||{})[cls]||[]; cah={tot:L.length, verif:L.filter(e=>!e.jamais).length, maj:L.filter(e=>e.maj).length}; }catch(e){}
+  const ebep={}; (eleves||[]).forEach(u=>{ try{ _ebepCatsSiege(getBesoinFiche(u, cls)).forEach(c=>{ ebep[c]=(ebep[c]||0)+1; }); }catch(e){} });
+  return {st, part, absents:Object.keys(abs).filter(u=>abs[u]>=3), sansObs:(eleves||[]).filter(u=>!vus.has(u)), taf, cah, ebep};
+}
+function openBilanClasse(cls){
+  if(!cls || !S.cl || !S.cl[cls]) return;
+  _bil.cls=cls; _bil.onglet='syn'; if(!_bil.per) _bil.per='all';
+  try{ const mbg=document.getElementById('mbg'); if(mbg && mbg.classList.contains('open')) closeModal(); }catch(e){}
+  let ov=document.getElementById('bil-fiche');
+  if(!ov){ ov=_bilEl('div','position:fixed;inset:0;z-index:495;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px'); ov.id='bil-fiche';
+    ov.onclick=(e)=>{ if(e.target===ov) closeBilanClasse(); }; document.body.appendChild(ov);
+    ov._k=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); closeBilanClasse(); } }; document.addEventListener('keydown', ov._k, true); }
+  _bilRendre();
+}
+function closeBilanClasse(){ const ov=document.getElementById('bil-fiche'); if(!ov) return; if(ov._k) document.removeEventListener('keydown', ov._k, true); ov.remove(); }
+function _bilRendre(){
+  const ov=document.getElementById('bil-fiche'); if(!ov) return; ov.textContent='';
+  const cls=_bil.cls, now=(typeof _appNow==='function') ? _appNow() : new Date(), today=toDateStr(now);
+  const box=_bilEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:var(--sh2);width:min(900px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden'); ov.appendChild(box);
+  const C=_bilCours(cls, now), eleves=_espUidsClasse(cls), B=_bilBornes(_bil.per);
+  const passes=C.filter(x=>x.passe), venir=C.filter(x=>!x.passe), pP=passes.filter(x=>_bilDans(x.date, B));
+  const faits=pP.filter(x=>!x.annule && x.fait), nonEnr=pP.filter(x=>!x.annule && !x.fait), annul=pP.filter(x=>x.annule), prevus=pP.filter(x=>!x.annule);
+  const venirOk=venir.filter(x=>!x.annule), fins=_bilFins(C, today);
+  if(!_bil.jusqu || _bil.jusqu<today) _bil.jusqu=fins.length ? fins[0].v : '';
+  /* motif de la semaine : jours et heures (CE / ½) */
+  const motif={}; C.filter(x=>x.date>=toDateStr(new Date(now.getTime()-14*86400e3)) && x.date<=toDateStr(new Date(now.getTime()+14*86400e3))).forEach(x=>{ const j=new Date(x.date+'T12:00:00').getDay(); motif[j+'|'+x.debut]=BIL_JOURS[j]+' '+x.debut.replace(':',' h ')+' ('+(x.isDemi ? '½' : 'CE')+')'; });
+  /* en-tête */
+  const hd=_bilEl('div','display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--brd)'); box.appendChild(hd);
+  hd.appendChild(_bilEl('div','font-family:Georgia,serif;font-size:22px','📊 '+cls.toUpperCase()));
+  hd.appendChild(_bilEl('div','font-size:12px;color:var(--tx2);flex:1;min-width:0', eleves.length+' élèves · '+(Object.keys(motif).sort().map(k=>motif[k]).join(', ') || 'pas de cours à l’emploi du temps')+' · bilan au '+_bilJour(today)));
+  const bx=_bilEl('button','padding:4px 10px;border-radius:8px;border:1px solid var(--brd);background:var(--sur);cursor:pointer;font-size:14px','✕'); bx.type='button'; bx.id='bil-fermer'; bx.title='Fermer (Échap)'; bx.onclick=closeBilanClasse; hd.appendChild(bx);
+  /* onglets + période */
+  const tb=_bilEl('div','display:flex;gap:6px;align-items:center;padding:8px 18px;border-bottom:1px solid var(--brd);flex-wrap:wrap'); box.appendChild(tb);
+  const R=_bilResultats(cls, B), V=_bilVie(cls, B, eleves, now), PG=_bilProgression(cls);
+  const nSurv=(nonEnr.length ? 1 : 0)+(R.aSaisir ? 1 : 0)+(R.difficulte.length ? 1 : 0)+(V.absents.length ? 1 : 0)+(V.sansObs.length ? 1 : 0);
+  BIL_ONGLETS.forEach(([v,l])=>{ const b=_bilEl('button',null, l+(v==='surv' && nSurv ? ' ('+nSurv+')' : '')); b.type='button'; b.id='bil-tab-'+v; b.className='fp-tab'+(_bil.onglet===v ? ' act' : ''); b.onclick=()=>{ _bil.onglet=v; _bilRendre(); }; tb.appendChild(b); });
+  if(_bil.onglet!=='cours' || _bil.sens==='passes'){ const sel=_bilEl('select','margin-left:auto;padding:4px 8px;border-radius:8px;border:1px solid var(--brd);background:var(--sur);color:var(--tx);font:inherit;font-size:12.5px'); sel.id='bil-per';
+    [['all','Depuis la rentrée']].concat(_periodesAnnee().map(p=>[p.v, p.l]), [['30j','30 derniers jours']]).forEach(([v,l])=>{ const o=_bilEl('option',null,l); o.value=v; if(v===_bil.per) o.selected=true; sel.appendChild(o); });
+    sel.onchange=()=>{ _bil.per=sel.value; _bilRendre(); }; tb.appendChild(sel); }
+  const bd=_bilEl('div','padding:14px 18px;overflow:auto;flex:1'); box.appendChild(bd);
+  const carte=(parent, titre, val, sous, onglet, coul)=>{ const c=_bilEl('div','border:1px solid var(--brd);border-radius:12px;padding:10px 12px;background:var(--sur2);'+(onglet ? 'cursor:pointer' : '')); if(onglet) c.onclick=()=>{ _bil.onglet=onglet; _bilRendre(); };
+    c.appendChild(_bilEl('div','font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin-bottom:4px', titre)); c.appendChild(_bilEl('div','font-size:24px;font-weight:900;color:'+(coul||'var(--tx)'), val)); if(sous) c.appendChild(_bilEl('div','font-size:12px;color:var(--tx2);margin-top:3px', sous)); parent.appendChild(c); return c; };
+  const grille=(n)=>{ const g=_bilEl('div','display:grid;gap:10px;grid-template-columns:repeat('+n+',minmax(0,1fr));margin-bottom:10px'); bd.appendChild(g); return g; };
+  const ligne=(parent, a, b, fn)=>{ const r=_bilEl('div','display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px dashed var(--brd)'+(fn ? ';cursor:pointer' : '')); r.appendChild(_bilEl('span',null,a)); r.appendChild(_bilEl('b','text-align:right',b)); if(fn) r.onclick=fn; parent.appendChild(r); return r; };
+  const bloc=(titre)=>{ const c=_bilEl('div','border:1px solid var(--brd);border-radius:12px;padding:10px 12px;margin-bottom:10px'); c.appendChild(_bilEl('div','font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin-bottom:6px', titre)); bd.appendChild(c); return c; };
+  const ce=(L)=>{ const d=L.filter(x=>x.isDemi).length; return (L.length-d)+' CE · '+d+' en ½'; };
+  const finP=fins.length ? fins[0] : null, jusqFin=finP ? venirOk.filter(x=>x.date<=finP.v) : [], resteAn=venirOk;
+  const nom=(u)=>{ try{ return getSeatLabel(u); }catch(e){ return u; } };
+  const barre=(parent)=>{ const b=_bilEl('div','display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--sur2)'); const K=['#EF4444','#FACC15','#86EFAC','#16A34A'];
+    R.niv.forEach((n,i)=>{ if(n) b.appendChild(_bilEl('div','width:'+(100*n/R.tot)+'%;background:'+K[i])); }); parent.appendChild(b);
+    const l=_bilEl('div','display:flex;justify-content:space-between;font-size:11.5px;color:var(--tx2);margin-top:3px'); ['Non atteint','Partiel','Atteint','Dépassé'].forEach((t,i)=>l.appendChild(_bilEl('span',null,t+' '+Math.round(100*R.niv[i]/R.tot)+' %'))); parent.appendChild(l); };
+  const ouvrirCours=(x)=>{ closeBilanClasse(); try{ _hmOpenPlan(cls.toUpperCase(), x.slotKey); }catch(e){} };
+  if(_bil.onglet==='syn'){
+    const g=grille(4);
+    carte(g,'Cours effectués', faits.length+' / '+prevus.length, ce(faits)+(nonEnr.length ? ' · '+nonEnr.length+' non enregistré'+(nonEnr.length>1?'s':'') : ''), 'cours');
+    carte(g, finP ? finP.l.split(' · ')[0] : 'Fin de période', String(jusqFin.length), finP ? 'd’ici le '+_bilJour(finP.v)+' · '+ce(jusqFin) : '', 'cours');
+    carte(g,'Reste de l’année', String(resteAn.length), ce(resteAn), 'cours');
+    carte(g,'Progression', PG.total ? Math.round(100*PG.fait/PG.total)+' %' : '—', PG.seq ? (PG.seq.num!=null && PG.seq.num!=='' ? 'Séq. '+PG.seq.num : PG.seq.titre||'')+(PG.iSean>=0 ? ' · séance '+(PG.iSean+1)+' / '+PG.nSean : '') : 'aucune séance rangée', 'prog');
+    const g2=grille(2);
+    const cr=carte(g2,'Résultats', R.nNotees ? (R.moy.toFixed(1).replace('.',',')+' / 20') : (R.tot ? R.tot+' niveaux' : '—'), R.evs.length+' évaluation'+(R.evs.length>1?'s':'')+' sur la période', 'res'); if(R.tot) barre(cr);
+    const cv=carte(g2,'Vie de classe', String(V.st.absent||0)+' absence'+((V.st.absent||0)>1?'s':''), (V.st.retard||0)+' retard(s) · '+(V.st.cahier||0)+' oubli(s) de cahier · '+(V.st.avert||0)+' avertissement(s)', 'vie');
+    if(nSurv){ const c=carte(grille(1),'À surveiller', String(nSurv), [nonEnr.length ? nonEnr.length+' séance(s) non enregistrée(s)' : '', R.aSaisir ? R.aSaisir+' évaluation(s) à saisir' : '', R.difficulte.length ? R.difficulte.length+' élève(s) en difficulté' : '', V.absents.length ? V.absents.length+' élève(s) souvent absent(s)' : ''].filter(Boolean).join(' · '), 'surv', '#C2410C'); c.style.background='#FFF7ED'; }
+  }
+  if(_bil.onglet==='cours'){
+    const bar=_bilEl('div','display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px'); bd.appendChild(bar);
+    const seg=_bilEl('div','display:inline-flex;border:1.5px solid var(--brd);border-radius:8px;overflow:hidden'); bar.appendChild(seg);
+    [['passes','Passés ('+prevus.length+' : '+ce(prevus)+')'],['avenir','À venir']].forEach(([v,l])=>{ const b=_bilEl('button','padding:4px 11px;border:0;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;'+(_bil.sens===v ? 'background:#1C1917;color:#fff' : 'background:var(--sur);color:var(--tx2)'), l); b.type='button'; b.id='bil-sens-'+v; b.onclick=()=>{ _bil.sens=v; _bilRendre(); }; seg.appendChild(b); });
+    const mois=(L, fnLigne, extra)=>{ let m=''; const E=(extra||[]).slice();
+      const bloc0=()=>{}; L.forEach(x=>{ const mm=x.date.slice(0,7);
+        while(E.length && E[0].date<=x.date){ fnLigne(null, E.shift()); }
+        if(mm!==m){ m=mm; const L2=L.filter(y=>y.date.slice(0,7)===mm && !y.annule); const h=_bilEl('div','display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:12px 0 4px');
+          h.appendChild(_bilEl('span',null, BIL_MOIS[+mm.slice(5,7)-1]+' '+mm.slice(0,4))); h.appendChild(_bilEl('span',null, _bilCompte(L2))); bd.appendChild(h); }
+        fnLigne(x); }); E.forEach(e=>fnLigne(null, e)); };
+    const rangee=(x, ic, droite, barre)=>{ const r=_bilEl('div','display:grid;grid-template-columns:34px 92px 110px 1fr auto;gap:6px;align-items:center;font-size:13px;padding:5px 6px;border-bottom:1px solid var(--brd)'+(barre ? ';color:var(--tx3);text-decoration:line-through' : ''));
+      r.appendChild(ic); r.appendChild(_bilEl('b',null,_bilJour(x.date))); r.appendChild(_bilEl('span','color:var(--tx2)', x.debut+' · '+_bilDuree(x.debut, x.fin))); r.appendChild(_bilEl('span','color:var(--tx2);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', x.isDemi ? '½ groupe' : 'Classe entière'));
+      const d=_bilEl('span','font-size:12px;text-align:right'); if(droite) d.appendChild(droite); r.appendChild(d); bd.appendChild(r); return r; };
+    const pastille=(t, bg, fg)=>_bilEl('span','display:inline-block;font-size:11px;font-weight:800;border-radius:9px;padding:1px 7px;background:'+bg+';color:'+fg, t);
+    const typ=(x)=>pastille(x.isDemi ? '½' : 'CE', x.isDemi ? '#E0F2FE' : '#E7E5E4', x.isDemi ? '#075985' : '#44403C');
+    const info=(e)=>{ const r=_bilEl('div','font-size:12.5px;padding:5px 10px;border-radius:6px;margin:3px 0;'+(e.ferie ? 'color:var(--tx3);background:var(--sur2)' : 'color:#075985;background:#F0F9FF'),
+        (e.ferie ? '📅 Jour férié · ' : '🏖 ')+e.label+' · '+(e.debut===e.fin ? _bilJour(e.debut) : 'du '+_bilJour(e.debut)+' au '+_bilJour(e.fin))+(e.n.length ? ' — '+e.n.length+' cours en moins ('+ce(e.n)+')' : '')); bd.appendChild(r); };
+    const conges=(du, au)=>((S.edt && S.edt.vacances)||[]).filter(v=>v && v.debut<=au && v.fin>=du).map(v=>{ const a=v.debut<du ? du : v.debut, b=v.fin>au ? au : v.fin; return {date:a, debut:v.debut, fin:v.fin, label:v.label||(String(v.id||'').indexOf('f')===0 ? 'férié' : 'vacances'), ferie:String(v.id||'').indexOf('f')===0, n:_bilPerdus(cls, a, b)}; })
+      .filter(e=>!e.ferie || e.n.length).sort((a,b)=>a.date.localeCompare(b.date));
+    if(_bil.sens==='avenir'){
+      bar.appendChild(_bilEl('span','font-size:13px;color:var(--tx2);margin-left:6px','jusqu’au'));
+      fins.forEach(f=>{ const b=_bilEl('button','padding:3px 10px;border-radius:14px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;border:1.5px solid '+(_bil.jusqu===f.v ? '#1D4ED8;background:#EFF6FF;color:#1D4ED8' : 'var(--brd);background:var(--sur);color:var(--tx)'), f.l); b.type='button'; b.onclick=()=>{ _bil.jusqu=f.v; _bilRendre(); }; bar.appendChild(b); });
+      const di=_bilEl('input','padding:3px 6px;border-radius:6px;border:1.5px solid #93C5FD;font:inherit;font-size:12.5px;color:#1D4ED8;font-weight:700'); di.type='date'; di.id='bil-jusqu'; di.value=_bil.jusqu; di.min=today; di.onchange=()=>{ if(di.value){ _bil.jusqu=di.value; _bilRendre(); } }; bar.appendChild(di);
+      const L=venir.filter(x=>x.date<=_bil.jusqu), Lok=L.filter(x=>!x.annule), CG=conges(today, _bil.jusqu||today), perdus=[].concat(...CG.map(e=>e.n));
+      const g=grille(3); carte(g,'Cours d’ici le '+(_bil.jusqu ? _bilJour(_bil.jusqu) : '…'), String(Lok.length), ce(Lok));
+      const mins=Lok.reduce((n,x)=>{ const m=(t)=>{ const p=String(t||'').split(':'); return (+p[0])*60+(+p[1]||0); }; return n+Math.max(0, m(x.fin)-m(x.debut)); }, 0);
+      carte(g,'Heures', Math.floor(mins/60)+' h'+(mins%60 ? ' '+String(mins%60).padStart(2,'0') : ''), 'CE et ½ groupe additionnés');
+      carte(g,'Déduits', String(perdus.length+L.filter(x=>x.annule).length), perdus.length+' (vacances, fériés)'+(L.some(x=>x.annule) ? ' · '+L.filter(x=>x.annule).length+' annulé(s)' : ''));
+      let n=0; mois(L, (x, e)=>{ if(e){ info(e); return; } if(n++>160) return; const dr=_bilEl('span'); if(x.annule) dr.appendChild(pastille('annulé','#F5F5F4','#57534E')); else { const p=(n<=40) ? _bilPrevue(x.slotKey, cls) : ''; if(p) dr.textContent=p.length>46 ? p.slice(0,45)+'…' : p; }
+        if(x.date===today && !x.annule){ dr.textContent=''; dr.appendChild(pastille('aujourd’hui','#DBEAFE','#1E40AF')); }
+        if(fins.some(f=>f.v===x.date) && !x.annule){ dr.appendChild(document.createTextNode(' ')); dr.appendChild(pastille('fin de période','#FEF3C7','#92400E')); }
+        rangee(x, typ(x), dr, x.annule); }, CG);
+      if(!L.length) bd.appendChild(_bilEl('div','font-size:13px;color:var(--tx3);padding:10px 0','Aucun cours à venir jusqu’à cette date.'));
+      bd.appendChild(_bilEl('div','font-size:11.5px;color:var(--tx3);margin-top:8px','Les cours annulés (annulation, absence du professeur) sont barrés et ne sont pas comptés. Séance prévue : celle que la progression range dans le créneau.'));
+    } else {
+      bar.appendChild(_bilEl('span','font-size:12px;color:var(--tx3);margin-left:6px','✓ enregistré · ✗ non enregistré (clic : ouvrir le cours) · ⊘ annulé'));
+      const L=pP.slice().reverse(); let m='';
+      L.forEach(x=>{ const mm=x.date.slice(0,7); if(mm!==m){ m=mm; const L2=pP.filter(y=>y.date.slice(0,7)===mm), ok=L2.filter(y=>!y.annule); const h=_bilEl('div','display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);margin:12px 0 4px');
+          h.appendChild(_bilEl('span',null, BIL_MOIS[+mm.slice(5,7)-1]+' '+mm.slice(0,4))); h.appendChild(_bilEl('span',null, _bilCompte(ok)+' · '+ok.filter(y=>y.fait).length+' enregistré(s)')); bd.appendChild(h); }
+        const ic=_bilEl('span','font-weight:900;'+(x.annule ? 'color:var(--tx3)' : x.fait ? 'color:#16A34A' : 'color:#DC2626'), x.annule ? '⊘' : x.fait ? '✓' : '✗');
+        const dr=_bilEl('span'); dr.appendChild(typ(x)); if(!x.annule && !x.fait){ dr.appendChild(document.createTextNode(' ')); dr.appendChild(pastille('à enregistrer','#FEE2E2','#991B1B')); }
+        const r=rangee(x, ic, dr, x.annule); if(!x.annule && !x.fait){ r.style.cursor='pointer'; r.title='Ouvrir ce cours pour enregistrer la séance'; r.onclick=()=>ouvrirCours(x); } });
+      if(!L.length) bd.appendChild(_bilEl('div','font-size:13px;color:var(--tx3);padding:10px 0','Aucun cours passé sur cette période.'));
+    }
+  }
+  if(_bil.onglet==='prog'){
+    const g=grille(3);
+    carte(g,'Séances faites', PG.fait+' / '+PG.total, PG.total ? Math.round(100*PG.fait/PG.total)+' % de la progression du niveau' : 'progression vide');
+    carte(g,'Séquences terminées', PG.finies+' / '+PG.P.length, '');
+    carte(g,'Séquence en cours', PG.seq ? (PG.seq.num!=null && PG.seq.num!=='' ? 'Séq. '+PG.seq.num : '—') : '—', PG.seq ? (PG.seq.titre||'')+(PG.iSean>=0 ? ' · séance '+(PG.iSean+1)+' / '+PG.nSean : '') : 'aucune séance rangée');
+    const b=bloc('Séquences'); const faites=new Set(_bilSeances(cls).map(x=>x.seanId).filter(Boolean));
+    PG.P.forEach(q=>{ const L=q.seances||[], f=L.filter(x=>faites.has(x.id)).length; const r=_bilEl('div','display:grid;grid-template-columns:1fr 160px 60px;gap:10px;align-items:center;font-size:13px;padding:4px 0'+(PG.seq===q ? ';font-weight:800' : ''));
+      r.appendChild(_bilEl('span',null,(q.num!=null && q.num!=='' ? q.num+' · ' : '')+(q.titre||''))); const br=_bilEl('div','height:9px;background:var(--sur2);border-radius:5px;overflow:hidden'); br.appendChild(_bilEl('div','height:100%;background:#16A34A;width:'+(L.length ? 100*f/L.length : 0)+'%')); r.appendChild(br);
+      r.appendChild(_bilEl('span','text-align:right;color:var(--tx2)', f+' / '+L.length)); b.appendChild(r); });
+    const prochain=venirOk.find(x=>x.date>=today); const pv=prochain ? _bilPrevue(prochain.slotKey, cls) : '';
+    if(pv) bd.appendChild(_bilEl('div','font-size:13px;margin-top:4px','➡ Prochain cours ('+_bilJour(prochain.date)+') : '+pv));
+  }
+  if(_bil.onglet==='res'){
+    const g=grille(3);
+    carte(g,'Évaluations', String(R.evs.length), R.nNotees ? R.nNotees+' notée(s) · moyenne '+R.moy.toFixed(1).replace('.',',')+' / 20' : 'aucune note sur la période');
+    carte(g,'En difficulté', String(R.difficulte.length), 'élèves avec 3 compétences ou plus en rouge', null, R.difficulte.length ? '#B91C1C' : null);
+    carte(g,'Compétence la plus fragile', R.fragile || '—', R.fragile ? R.fragilePct+' % en rouge' : 'pas assez de résultats');
+    if(R.tot){ const b=bloc('Compétences évaluées ('+R.tot+' niveaux)'); barre(b); }
+    const b=bloc('Évaluations de la période'); if(!R.evs.length) b.appendChild(_bilEl('div','font-size:13px;color:var(--tx3)','Aucune évaluation sur la période.'));
+    R.evs.forEach(e=>ligne(b, (e.date ? _bilJour(e.date)+' · ' : '')+e.titre, (e.moy!=null ? e.moy.toFixed(1).replace('.',',')+' / 20 · ' : '')+e.n+' élève'+(e.n>1?'s':'')));
+    if(R.difficulte.length){ const d=bloc('Élèves avec 3 compétences ou plus en rouge'); d.appendChild(_bilEl('div','font-size:13px;line-height:1.6', R.difficulte.map(nom).join(' · '))); }
+  }
+  if(_bil.onglet==='vie'){
+    const def={}; try{ getStatuts().forEach(x=>{ def[x.key]=x.label; }); }catch(e){}
+    const g=grille(4); carte(g,'Absences', String(V.st.absent||0), faits.length && eleves.length ? '≈ '+(100*(V.st.absent||0)/(faits.length*eleves.length)).toFixed(1).replace('.',',')+' % des présences' : '');
+    carte(g,'Retards', String(V.st.retard||0), ''); carte(g,'Participations', String(V.part), eleves.length ? (V.part/eleves.length).toFixed(1).replace('.',',')+' par élève' : ''); carte(g,'TAF donnés', String(V.taf), 'séances avec travail à faire');
+    const b=bloc('Statuts de la période'); const K=Object.keys(V.st).sort((a,b)=>V.st[b]-V.st[a]); if(!K.length) b.appendChild(_bilEl('div','font-size:13px;color:var(--tx3)','Aucun statut sur la période.'));
+    K.forEach(k=>ligne(b, def[k]||k, String(V.st[k])));
+    if(V.cah){ const c=bloc('Cahiers (Suivi des cahiers)'); ligne(c,'Cahiers vérifiés', V.cah.verif+' / '+V.cah.tot); ligne(c,'À mettre à jour et à représenter', String(V.cah.maj)); ligne(c,'Jamais vérifiés sur la période', String(V.cah.tot-V.cah.verif)); }
+    const E=Object.keys(V.ebep); if(E.length){ const c=bloc('Besoins particuliers'); c.appendChild(_bilEl('div','font-size:13px', E.map(k=>V.ebep[k]+' '+k).join(' · '))); }
+  }
+  if(_bil.onglet==='surv'){
+    const b=bloc('À surveiller'); let vide=true;
+    if(nonEnr.length){ vide=false; ligne(b,'Séances non enregistrées', String(nonEnr.length)); nonEnr.slice().reverse().forEach(x=>{ const r=ligne(b,'   ✗ '+_bilJour(x.date)+' · '+x.debut+' · '+(x.isDemi ? '½ groupe' : 'classe entière'),'ouvrir ›', ()=>ouvrirCours(x)); r.style.color='#B91C1C'; }); }
+    if(R.aSaisir){ vide=false; ligne(b,'Évaluations sans résultat saisi', String(R.aSaisir)+' ›', ()=>{ closeBilanClasse(); try{ openEvaluations({cls}); }catch(e){} }); }
+    if(R.difficulte.length){ vide=false; ligne(b,'Élèves avec 3 compétences ou plus en rouge', R.difficulte.map(nom).join(', ')); }
+    if(V.absents.length){ vide=false; ligne(b,'Élèves absents 3 fois ou plus', V.absents.map(nom).join(', ')); }
+    if(V.sansObs.length){ vide=false; ligne(b,'Élèves sans observation depuis 30 jours', String(V.sansObs.length)); }
+    if(vide) b.appendChild(_bilEl('div','font-size:13px;color:var(--tx3)','Rien à signaler sur la période.'));
+  }
+  /* pied : copier le bilan */
+  const pied=_bilEl('div','display:flex;gap:8px;padding:10px 18px;border-top:1px solid var(--brd)'); box.appendChild(pied);
+  const bc=_bilEl('button','padding:6px 12px;border-radius:8px;border:1.5px solid var(--brd);background:var(--sur);font:inherit;font-weight:700;font-size:12.5px;cursor:pointer','📋 Copier le bilan'); bc.type='button'; bc.id='bil-copier';
+  bc.onclick=()=>{ const T=['Bilan '+cls.toUpperCase()+' au '+_bilJour(today),
+      'Cours effectués : '+faits.length+' / '+prevus.length+' ('+ce(faits)+')'+(nonEnr.length ? ', '+nonEnr.length+' non enregistré(s)' : '')+(annul.length ? ', '+annul.length+' annulé(s)' : ''),
+      finP ? finP.l.split(' · ')[0]+' : '+jusqFin.length+' cours ('+ce(jusqFin)+')' : '', 'Reste de l’année : '+resteAn.length+' cours ('+ce(resteAn)+')',
+      'Progression : '+PG.fait+' / '+PG.total+' séances'+(PG.seq ? ', séquence en cours '+(PG.seq.num||'')+' '+(PG.seq.titre||'') : ''),
+      'Résultats : '+R.evs.length+' évaluation(s)'+(R.nNotees ? ', moyenne '+R.moy.toFixed(1).replace('.',',')+' / 20' : ''),
+      'Absences : '+(V.st.absent||0)+' · retards : '+(V.st.retard||0)+' · participations : '+V.part].filter(Boolean).join('\n');
+    try{ navigator.clipboard.writeText(T).then(()=>{ try{ showDropToast('📋 Bilan copié'); }catch(e){} }); }catch(e){} };
+  pied.appendChild(bc);
+  const bp=_bilEl('button','padding:6px 12px;border-radius:8px;border:1.5px solid var(--brd);background:var(--sur);font:inherit;font-weight:700;font-size:12.5px;cursor:pointer','🪑 Ouvrir le plan'); bp.type='button'; bp.onclick=()=>{ closeBilanClasse(); try{ openApp(cls); }catch(e){} }; pied.appendChild(bp);
 }
 
 /* ── Page de résultats ─────────────────────────────────────────────────── */
