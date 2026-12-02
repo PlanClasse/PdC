@@ -4893,7 +4893,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.18';
+const APP_VERSION = 'v11.6.20';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -31400,6 +31400,150 @@ function _modalEnjeu(){
 function _modalEstSuppression(titre){
   return /^\s*(🗑\uFE0F?\s*)?Supprimer(\s|$)/.test(String(titre||''));
 }
+/* ══ V11.6.19 — Sc.Préc. CHRONOLOGIQUE (page d'accueil › EDT, bouton 📚, et seulement là) ══
+   Demande du 02/12, maquette A : une date = une ligne, le plus récent en haut, défilement
+   vers le bas pour remonter (10 cours, puis « 10 de plus »).
+   Gauche : date en grand, CHAPITRE(S) en grand (plusieurs si le cours en a : séance
+   enregistrée + séances rangées dans le créneau), séance(s) un peu moins grand, contenu,
+   activité (tâches faites ou commencées), encart ROUGE « Évaluation », encart BLEU
+   « Distribué ». Milieu : les circonstances (statuts, TAF, commentaire, participations,
+   observations, compétences, plan du jour sur demande). Droite (fixe) : le cours cliqué
+   (chapitres prévus, évaluation, contenu saisi, à distribuer, « penser à », proposition
+   de la progression), bouton « Ouvrir le cours ». Lecture seule.
+   Les autres accès à Sc.Préc. (plan, Saisir mes cours) gardent l'ancienne fenêtre. */
+let _scc={cls:'', sk:'', ev:null, n:10};
+function _sccEl(tag, css, txt){ const e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; }
+const SCC_JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'], SCC_JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], SCC_MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+/** « LUN. 30/11 », « lundi 30 novembre », « il y a 2 jours ». Pure. */
+function _sccDates(d, today){
+  const x=new Date(d+'T12:00:00'), t=new Date((today||d)+'T12:00:00'), n=Math.round((t-x)/86400e3);
+  return {court:SCC_JOURS[x.getDay()].toUpperCase()+' '+String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0'),
+    long:SCC_JOURS_L[x.getDay()]+' '+x.getDate()+' '+SCC_MOIS[x.getMonth()], ilya:n===0 ? 'aujourd’hui' : n===1 ? 'hier' : n>1 ? 'il y a '+n+' jours' : 'dans '+(-n)+' jour'+(n<-1?'s':'')};
+}
+/** Chapitres d'un cours : la séance enregistrée d'abord, puis les séances rangées dans le
+ *  créneau (un cours peut en avoir plusieurs, de chapitres différents). [{seq, seans:[]}]. */
+function _sccChapitres(prog, se, planifiees){
+  const L=[], P=Array.isArray(prog) ? prog : [];
+  const add=(seqId, seanId)=>{ const seq=P.find(q=>q && q.id===seqId); if(!seq) return; let x=L.find(y=>y.seq===seq); if(!x) L.push(x={seq, seans:[]});
+    const sn=(seq.seances||[]).find(z=>z && z.id===seanId); if(sn && x.seans.indexOf(sn)<0) x.seans.push(sn); };
+  if(se && se.seqId) add(se.seqId, se.seanId);
+  (planifiees||[]).forEach(p=>{ if(p && p.seq) add(p.seq.id, p.sean && p.sean.id); });
+  return L;
+}
+function _sccProg(cls){ try{ const lv=(typeof _scopeLevelOf==='function') ? _scopeLevelOf(cls) : String(cls).replace(/\d+$/,''); return getProgression(lv)||[]; }catch(e){ return []; } }
+function _sccPlanifiees(sk, cls){ try{ return _fdjGetAllPlannedSeances(sk, cls)||[]; }catch(e){ return []; } }
+/** Cours enregistrés AVANT sk, du plus récent au plus ancien (classe et ses demi-groupes). */
+function _sccCours(cls, sk){
+  let E=[]; try{ E=_getSavedSeanceEntriesForClsCode(cls)||[]; }catch(e){}
+  const vus=new Set();
+  return E.filter(x=>x && x.se && x.se.slotKey && String(x.se.slotKey)<String(sk)).filter(x=>{ const k=x.bucket+'#'+x.se.slotKey; if(vus.has(k)) return false; vus.add(k); return true; })
+    .sort((a,b)=>String(b.se.slotKey).localeCompare(String(a.se.slotKey)));
+}
+function _sccGroupe(bucket){
+  const gid=String(bucket||'').indexOf('grp:')===0 ? '' : String(bucket||'').split('|')[1]; if(!gid) return '';
+  const g=(S.groupes||{})[gid], src=[g && g.label, g && g.rawCode, gid].filter(Boolean);
+  for(const x of src){ const m=String(x).toUpperCase().match(/[PG]\d+/g); if(m && m.length) return m[m.length-1]; }
+  return (g && g.label) || gid;
+}
+function _sccNom(u){ try{ return getFullName(u)||u; }catch(e){ return u; } }
+function openScPrecChrono(cls, sk, ev){
+  if(!cls || !sk) return;
+  _scc={cls, sk, ev:ev||null, n:10};
+  let ov=document.getElementById('scc-fiche');
+  if(!ov){ ov=_sccEl('div','position:fixed;inset:0;z-index:495;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='scc-fiche';
+    ov.onclick=(e)=>{ if(e.target===ov) closeScPrecChrono(); }; document.body.appendChild(ov);
+    ov._k=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); closeScPrecChrono(); } }; document.addEventListener('keydown', ov._k, true); }
+  _sccRendre();
+}
+function closeScPrecChrono(){ const ov=document.getElementById('scc-fiche'); if(!ov) return; if(ov._k) document.removeEventListener('keydown', ov._k, true); ov.remove(); }
+function _sccRendre(){
+  const ov=document.getElementById('scc-fiche'); if(!ov) return; ov.textContent='';
+  const {cls, sk}=_scc, today=(typeof _appToday==='function') ? _appToday() : toDateStr(new Date()), prog=_sccProg(cls);
+  const box=_sccEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:var(--sh2);width:min(1320px,100%);height:min(92vh,1100px);display:flex;flex-direction:column;overflow:hidden'); ov.appendChild(box);
+  const hd=_sccEl('div','display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--brd)'); box.appendChild(hd);
+  let lib=cls; try{ lib=_scopeLabel(cls); }catch(e){}
+  hd.appendChild(_sccEl('div','font-size:19px;font-weight:900','📚 Séances précédentes · '+String(lib).toUpperCase()));
+  hd.appendChild(_sccEl('div','font-size:12px;color:var(--tx3);flex:1','du plus récent au plus ancien · défilez vers le bas pour remonter'));
+  const bx=_sccEl('button','padding:4px 10px;border-radius:8px;border:1px solid var(--brd);background:var(--sur);cursor:pointer;font-size:14px','✕'); bx.type='button'; bx.id='scc-fermer'; bx.title='Fermer (Échap)'; bx.onclick=closeScPrecChrono; hd.appendChild(bx);
+  const corps=_sccEl('div','flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 330px'); box.appendChild(corps);
+  const fil=_sccEl('div','overflow:auto;padding:4px 20px 16px 30px'); fil.id='scc-fil'; corps.appendChild(fil);
+  const cote=_sccEl('div','overflow:auto;padding:14px;background:var(--sur2);border-left:1px solid var(--brd)'); cote.id='scc-jour'; corps.appendChild(cote);
+  const lab=(t, css)=>_sccEl('div','font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--tx3);margin:9px 0 2px;'+(css||''), t);
+  const encart=(type, titre, lignes)=>{ const rouge=type==='eval', c=_sccEl('div','border-radius:11px;padding:8px 12px;margin:8px 0;'+(rouge ? 'border:3px solid #DC2626;background:#FEF2F2' : 'border:2px solid #2563EB;background:#EFF6FF'));
+    c.className=rouge ? 'scc-eval' : 'scc-dist'; c.appendChild(_sccEl('div','font-weight:900;font-size:'+(rouge ? '18px;color:#B91C1C' : '13.5px;color:#1D4ED8'), titre));
+    (lignes||[]).forEach(l=>c.appendChild(_sccEl('div','font-size:13.5px;line-height:1.45;color:var(--tx)', l))); return c; };
+  const evals=(k)=>{ try{ return _evlDuCours(cls, k)||[]; }catch(e){ return []; } };
+  const libEval=(e)=>{ let t=e.titre||'Évaluation'; try{ const ty=_evlType(e.type); if(ty && ty.id!=='eval') t=ty.l+' · '+t; }catch(x){} return t+(e.mode!=='crit' && e.bareme ? ' · /'+String(e.bareme).replace('.',',') : ''); };
+  const chapitres=(parent, L, grand)=>{ if(!L.length){ parent.appendChild(_sccEl('div','font-size:14px;color:var(--tx3);font-style:italic;margin-top:6px','Pas de chapitre rattaché')); return; }
+    L.forEach(x=>{ parent.appendChild(_sccEl('div','font-size:'+(grand ? 21 : 17)+'px;font-weight:900;color:#1E3A8A;line-height:1.15;margin-top:8px', x.seq.titre||'Séquence'));
+      x.seans.forEach(sn=>{ let t=sn.titre||''; try{ t=_titreSeanceDuCours(cls, _sccCourant||sk, x.seq.id, sn)||t; }catch(e){} const i=(x.seq.seances||[]).indexOf(sn);
+        parent.appendChild(_sccEl('div','font-size:'+(grand ? 16 : 14.5)+'px;font-weight:800;color:#334155;margin-top:2px', (i>=0 ? 'S'+(i+1)+' · ' : '')+t)); }); }); };
+  let _sccCourant='';
+  /* ── le fil ── */
+  try{ const b=_scprecBuildBandeau(cls, sk, null, 'normal'); if(b){ const d=_sccEl('div','margin-top:10px'); d.innerHTML=b; fil.appendChild(d); } }catch(e){}
+  const C=_sccCours(cls, sk);
+  if(!C.length) fil.appendChild(_sccEl('div','padding:24px 0;color:var(--tx3);font-size:14px','Aucune séance précédente enregistrée.'));
+  C.slice(0, _scc.n).forEach(({bucket, se})=>{
+    const k=se.slotKey; _sccCourant=k; const d=String(k).slice(0,10), D=_sccDates(d, today), h=String(k).slice(11,16);
+    const row=_sccEl('div','display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;padding:14px 0;border-bottom:2px solid var(--brd)'); row.className='scc-ligne'; row.dataset.slot=k; fil.appendChild(row);
+    const g=_sccEl('div','position:relative;padding-left:20px;border-left:3px solid #BFDBFE;min-width:0'); row.appendChild(g);
+    g.appendChild(_sccEl('div','position:absolute;left:-11px;top:4px;width:15px;height:15px;border-radius:50%;background:#1E3A8A;border:3px solid var(--sur);box-shadow:0 0 0 2px #1E3A8A'));
+    const dl=_sccEl('div','display:flex;align-items:baseline;gap:10px;flex-wrap:wrap'); g.appendChild(dl);
+    dl.appendChild(_sccEl('div','font-size:26px;font-weight:900;line-height:1', D.court)); dl.appendChild(_sccEl('div','font-size:12px;font-weight:700;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em', D.long+(h ? ' · '+h.replace(':',' h ') : '')+' · '+D.ilya));
+    const gl=_sccGroupe(bucket); if(gl) dl.appendChild(_sccEl('span','background:var(--acc);color:#fff;padding:1px 9px;border-radius:10px;font-size:11px;font-weight:800', '👥 '+gl));
+    chapitres(g, _sccChapitres(prog, se, _sccPlanifiees(k, cls)), true);
+    if(String(se.contenu||'').trim()){ g.appendChild(lab('Contenu')); g.appendChild(_sccEl('div','font-size:14px;line-height:1.45;white-space:pre-line', String(se.contenu).trim())); }
+    const E=evals(k); if(E.length) g.appendChild(encart('eval','📝 ÉVALUATION', E.map(libEval)));
+    const vues=(se.taskRows && se.taskRows.length) ? se.taskRows.map(tr=>({label:tr.label||'', etat:_scprecEtatVu(tr.stateLabel, tr.remainingMn), reste:tr.remainingMn})) : [];
+    let act=''; try{ act=_scprecLignesTaches(vues); }catch(e){}
+    if(act){ g.appendChild(lab('Activité')); const a=_sccEl('div','font-size:14px;line-height:1.45'); a.innerHTML=act; g.appendChild(a); }
+    let docs=[]; try{ docs=(se.taskRows && se.taskRows.length) ? _impDocsDeSeance(se.taskRows) : (_docsDistribuesAuCours(k, cls)||[]).map(_impLibelle); }catch(e){}
+    if(docs.length) g.appendChild(encart('dist','📄 DISTRIBUÉ', [docs.join(' · ')]));
+    /* circonstances */
+    const m=_sccEl('div','min-width:0;font-size:13px;line-height:1.55'); row.appendChild(m);
+    const parSt={}; Object.keys(se.statuts||{}).forEach(u=>{ (se.statuts[u]||[]).forEach(x=>{ (parSt[x]=parSt[x]||[]).push(u); }); });
+    const pills=_sccEl('div','display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px'); m.appendChild(pills);
+    Object.keys(parSt).forEach(x=>{ let l=x, c='#57534E'; try{ l=_statutLabel(x); c=getSummaryStatusColor(x); }catch(e){}
+      const p=_sccEl('span','display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;border:1px solid '+c+'55;background:'+c+'14;color:'+c, l+' : '+parSt[x].map(_sccNom).join(', ')); pills.appendChild(p); });
+    let part=0; Object.keys(S.participations||{}).forEach(pk=>{ if(pk.indexOf(k+'|')===0){ const sc=pk.slice(k.length+1); if(sc===bucket || sc===cls || sc.indexOf(cls+'|')===0) Object.values(S.participations[pk]||{}).forEach(n=>{ part+=(+n||0); }); } });
+    if(part) pills.appendChild(_sccEl('span','display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;background:#DCFCE7;color:#166534','Participations ×'+part));
+    if(!Object.keys(parSt).length && !part) m.appendChild(_sccEl('div','color:var(--tx3);font-style:italic','Aucun statut saisi.'));
+    const ligne=(t, v)=>{ const r=_sccEl('div'); r.appendChild(_sccEl('b',null,t+' : ')); r.appendChild(document.createTextNode(v)); m.appendChild(r); };
+    let tafs=[]; try{ tafs=getTafArray(se)||[]; }catch(e){} if(tafs.length) ligne('TAF donné', tafs.join(' · '));
+    if(String(se.commentaire||'').trim()) ligne('Commentaire', String(se.commentaire).trim());
+    const O=Object.keys(se.observations||{}).filter(u=>String(se.observations[u]||'').trim()); if(O.length) ligne('Observations', O.map(u=>_sccNom(u)+' — '+String(se.observations[u]).trim()).join(' ; '));
+    const EC=se.evalComps||{}, nEl=Object.keys(EC).filter(u=>Object.values(EC[u]||{}).some(v=>v>0)).length, comps=new Set(); Object.values(EC).forEach(mm=>Object.keys(mm||{}).forEach(c=>{ if(mm[c]>0) comps.add(c); }));
+    if(nEl){ let L=[...comps]; try{ L=L.map(c=>getCompLabelForCourse(c, cls)); }catch(e){} ligne('Compétences', L.join(', ')+' ('+nEl+' élève'+(nEl>1?'s':'')+')'); }
+    const pb=_sccEl('button','margin-top:6px;padding:3px 10px;border-radius:8px;border:1.5px solid var(--brd);background:var(--sur);font:inherit;font-size:12px;font-weight:700;cursor:pointer','🪑 Plan du jour'); pb.type='button'; pb.className='scc-plan';
+    pb.onclick=()=>{ const deja=m.querySelector('.scprec-plan'); if(deja){ deja.remove(); return; } try{ const n=_scprecBuildPlanNode(se); if(n) m.appendChild(n); else pb.textContent='🪑 Pas de plan enregistré'; }catch(e){} };
+    m.appendChild(pb);
+  });
+  if(C.length>_scc.n){ const plus=_sccEl('button','display:block;margin:14px auto;padding:7px 16px;border-radius:10px;border:1.5px solid var(--brd);background:var(--sur);font:inherit;font-weight:800;cursor:pointer','▼ 10 séances plus anciennes ('+(C.length-_scc.n)+' restantes)'); plus.type='button'; plus.id='scc-plus';
+    plus.onclick=()=>{ const y=fil.scrollTop; _scc.n+=10; _sccRendre(); const f=document.getElementById('scc-fil'); if(f) f.scrollTop=y; }; fil.appendChild(plus); }
+  /* ── le cours cliqué ── */
+  _sccCourant=sk; const dj=String(sk).slice(0,10), DJ=_sccDates(dj, today), hj=String(sk).slice(11,16);
+  cote.appendChild(lab(dj===today ? 'Aujourd’hui · '+hj.replace(':',' h ') : 'Ce cours · '+DJ.ilya+' · '+hj.replace(':',' h '), 'margin-top:0'));
+  cote.appendChild(_sccEl('div','font-size:23px;font-weight:900;line-height:1.1', DJ.court));
+  const PL=_sccPlanifiees(sk, cls), LJ=_sccChapitres(prog, null, PL); chapitres(cote, LJ, false);
+  const EJ=evals(sk); if(EJ.length) cote.appendChild(encart('eval','📝 ÉVALUATION', EJ.map(libEval)));
+  let txt=''; try{ txt=_sdcTexteInitial(cls, sk)||''; }catch(e){}
+  if(txt.trim()){ cote.appendChild(lab('Contenu saisi')); cote.appendChild(_sccEl('div','font-size:13.5px;line-height:1.45;white-space:pre-line;max-height:180px;overflow:auto', txt.trim())); }
+  let aD=[]; try{ aD=(_docsDistribuesAuCours(sk, cls)||[]).map(_impLibelle); }catch(e){} if(aD.length) cote.appendChild(encart('dist','📦 À DISTRIBUER', [aD.join(' · ')]));
+  /* penser à : note « prochain cours », TAF et absents du cours précédent */
+  const prec=C[0] && C[0].se, pens=[];
+  if(prec){ if(String(prec.prochainCours||'').trim()) pens.push('📌 '+String(prec.prochainCours).trim());
+    let tp=[]; try{ tp=getTafArray(prec)||[]; }catch(e){} if(tp.length) pens.push('Vérifier le TAF : '+tp.join(' · '));
+    const ab=Object.keys(prec.statuts||{}).filter(u=>(prec.statuts[u]||[]).indexOf('absent')>=0); if(ab.length) pens.push('Absents la dernière fois : '+ab.map(_sccNom).join(', ')); }
+  if(pens.length){ cote.appendChild(lab('Penser à')); pens.forEach(t=>cote.appendChild(_sccEl('div','font-size:13px;line-height:1.5','• '+t))); }
+  /* rien de prévu : proposition (séance suivante de la progression) */
+  if(!LJ.length && !txt.trim() && prec && prec.seqId){ const iq=prog.findIndex(q=>q.id===prec.seqId); if(iq>=0){ const q=prog[iq], is=(q.seances||[]).findIndex(z=>z.id===prec.seanId);
+      let nq=q, ns=(q.seances||[])[is+1]; if(!ns && prog[iq+1]){ nq=prog[iq+1]; ns=(nq.seances||[])[0]; }
+      if(ns){ cote.appendChild(lab('Proposé par la progression')); cote.appendChild(_sccEl('div','font-size:13.5px;font-weight:700', (nq.titre||'')+' — S'+((nq.seances||[]).indexOf(ns)+1)+' · '+(ns.titre||''))); } } }
+  if(!LJ.length && !txt.trim() && !EJ.length) cote.appendChild(_sccEl('div','font-size:12.5px;color:var(--tx3);margin-top:8px','Rien de saisi pour ce cours.'));
+  const ob=_sccEl('button','margin-top:12px;padding:6px 12px;border-radius:9px;border:1.5px solid #111418;background:#111418;color:#fff;font:inherit;font-weight:800;cursor:pointer','▶ Ouvrir le cours'); ob.type='button'; ob.id='scc-ouvrir';
+  ob.onclick=()=>{ const e=_scc.ev; closeScPrecChrono(); try{ if(e) openAppForEvent(e, sk, cls); else openApp(cls); }catch(x){} }; cote.appendChild(ob);
+}
+
 function openRecentCourseSummariesModal(clsCode, beforeSlotKey, ev){
   return openScPrecModal(clsCode, beforeSlotKey, ev);
 }
@@ -37374,12 +37518,12 @@ function renderEdtList(){
       const prevBtn=document.createElement('button');
       prevBtn.className='edt-comp-btn';
       prevBtn.textContent='📚';
-      prevBtn.title='Voir les 3 dernières séances enregistrées';
+      prevBtn.title='Séances précédentes (chronologie)';
       prevBtn.onclick=e=>{
         e.stopPropagation();
         // V035-v181.15.36 (v5d-2c) — groupe inter-classes : scope = gid (bucket 'grp:<gid>').
         if(mapping.type==='groupe-inter'){
-          openScPrecModal(mapping.groupeId||mapping.id, slotKey, ev);
+          openScPrecChrono(mapping.groupeId||mapping.id, slotKey, ev);   // V11.6.19
           return;
         }
         // FIX B : résoudre la classe parente via getAppOpenContextFromRawCode, comme
@@ -37387,7 +37531,7 @@ function renderEdtList(){
         // qui ne correspond à aucun bucket dans S.seances.
         const _ctx=getAppOpenContextFromRawCode(ev.summary||clsCode||'', slotKey, clsCode);
         const _resolvedCls=(_ctx&&_ctx.cls)||clsCode||mapping.id;
-        openScPrecModal(_resolvedCls, slotKey, ev);
+        openScPrecChrono(_resolvedCls, slotKey, ev);   // V11.6.19 — chronologie verticale (accueil seulement)
       };
       row1.appendChild(prevBtn);
     }
@@ -38164,7 +38308,7 @@ document.addEventListener('keydown', (e)=>{
   const a=document.activeElement;
   if(!_pdcRaccourciPlus(e.key, {ctrl:e.ctrlKey, alt:e.altKey, meta:e.metaKey}, a ? {tag:a.tagName, editable:!!a.isContentEditable} : null)) return;
   const btn=document.getElementById('btn-plus'); if(!btn || !btn.offsetParent) return;   // plan de classe affiché
-  if(document.querySelector('#evl-page,#grt-page,#aff-modal,#bn-modal,#reu-page,#rch-page,#jnl-fiche,#bil-fiche')) return;
+  if(document.querySelector('#evl-page,#grt-page,#aff-modal,#bn-modal,#reu-page,#rch-page,#jnl-fiche,#bil-fiche,#scc-fiche')) return;
   e.preventDefault();
   const m=document.getElementById('plus-menu'), dejaOuvert=!!(m && m.classList.contains('open'));
   try{ togglePlusMenu({stopPropagation(){}}); }catch(err){}
@@ -49588,7 +49732,7 @@ function _s2Placement(l, Hs, o){
   o=o||{}; const places=[], cadres=[]; const G=S2_GEO[l]; if(!G) return {w:0, h:0, places, cadres};
   const occ=(i)=>!!(o.seats && o.seats[i]);
   if(G.s3){   // V11.6.14 — salle 3 : tuiles jointives, ou espacées avec les tables dessinées (o.tables)
-    const T=!!o.tables, PS=T ? G.posT : G.pos, CW=T ? G.CMT : G.CM, cw=(typeof CANVAS_W!=='undefined' ? CANVAS_W : 1314)-20;
+    const T=!!o.tables, PS=T ? G.posT : G.pos, CW=T ? G.CMT : G.CM, cw=(o.largeur>300 ? o.largeur : (typeof CANVAS_W!=='undefined' ? CANVAS_W : 1314))-20;   /* V11.6.20 — largeur réelle de la zone du plan */
     const TW=Math.max(96, Math.min(T ? 150 : 180, Math.floor(cw/(CW+1)))), TH=Hs, top=14, X=(x)=>Math.round(10+x*TW), Y=(y)=>Math.round(top+y*TH);
     const tables=[], tags=[], C=(eq)=>(IC[eq] || S2_IC8);
     let maxY=0; Object.keys(PS).forEach(i=>{ maxY=Math.max(maxY, PS[i][1]); });
@@ -49643,7 +49787,7 @@ function renderSalle2(area){
   const cls=getCls(), lay=layout, seats=cls.seats||[];
   let Hs=H_BASE; seats.forEach(n=>{ if(n) Hs=Math.max(Hs, seatHeight(n)); });
   const s3=!!(S2_GEO[lay] && S2_GEO[lay].s3);
-  const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables()});
+  const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables(), largeur:s3 ? (area.clientWidth||0) : 0});
   const bar=document.createElement('div'); bar.className='s2-nb-ilots';
   bar.style.cssText='display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:12px;font-weight:700;color:var(--tx2)';
   if(_s2EstIlots(lay)){
@@ -49709,6 +49853,10 @@ function toggleSalle2(n){
   if(!S.reglages) S.reglages={};
   n=(n===2 || n===3) ? n : 1;
   S.reglages.salle2=(n===2); S.reglages.salle3=(n===3);
+  /* V11.6.20 — les salles de techno vivent dans les plans Classique / Îlots : avec le plan universel
+     (dispositions personnelles, activé par défaut), le choix de la salle restait sans effet visible.
+     Le plan universel est donc désactivé (confirmé dans _salleChoix) ; les dispositions perso restent en mémoire. */
+  if(n>1 && S.reglages.pdcUniversel){ S.reglages.pdcUniversel=false; if(!_s2Est(layout) && layout!=='classic' && layout!=='ilots') layout='classic'; }
   layout=_s2Normaliser(layout, n>1, _s2NbIlots(getCls()), n);
   saveS(); renderApp();
   try{ showDropToast(n===3 ? '🏫 Salle 3 : Classique 3 et îlots 7 / 8' : n===2 ? '🏫 Salle 2 : Classique 2 et îlots 7 / 8' : '🏫 Salle 1 (ancienne salle) : plans historiques'); }catch(e){}
@@ -49725,7 +49873,13 @@ function _salleChoix(){
     b.style.cssText='width:100%;margin-top:8px;padding:8px 12px;border-radius:var(--r2);border:1.5px solid '+(n===cur ? '#1D4ED8' : 'var(--brd)')+';background:'+(n===cur ? '#EFF6FF' : 'var(--sur)')+';cursor:pointer;text-align:left;font-family:inherit';
     const t1=document.createElement('div'); t1.style.cssText='font-size:13px;font-weight:700;color:var(--tx)'; t1.textContent=t+(n===cur ? ' ✓' : ''); b.appendChild(t1);
     const t2=document.createElement('div'); t2.style.cssText='font-size:11px;color:var(--tx2);margin-top:2px'; t2.textContent=st; b.appendChild(t2);
-    b.onclick=()=>{ closeModal(); toggleSalle2(n); }; extra.appendChild(b); });
+    b.onclick=()=>{ closeModal();
+      if(n>1 && S.reglages && S.reglages.pdcUniversel){   // V11.6.20
+        setTimeout(()=>{ showModal('Salle '+n+' et plan universel', 'Les plans de la salle de techno (Classique / Îlots) ne s’utilisent pas avec le <b>plan de classe universel</b>, activé sur cet appareil. '
+          +'Il sera <b>désactivé</b> (Paramètres › Plans &amp; Contraintes › Plans de classe) ; vos dispositions personnelles restent en mémoire et reviennent si vous le réactivez.', ()=>toggleSalle2(n));
+          const mok=document.getElementById('mok'); if(mok) mok.textContent='Passer en salle '+n; }, 0);
+        return; }
+      toggleSalle2(n); }; extra.appendChild(b); });
   document.getElementById('mbg').classList.add('open');
 }
 function _s3BasculerTables(){
