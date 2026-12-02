@@ -3317,7 +3317,7 @@ i.cov2-e{background:#1D4ED8}
 .sdc-chip:hover{border-color:var(--acc);color:var(--acc)}
 .sdc-resume{font-size:12px;font-weight:700;color:var(--tx);margin-bottom:6px}
 .sdc-liste{display:flex;flex-direction:column;gap:4px}
-.sdc-it{display:flex;align-items:center;gap:6px;padding:5px 8px;background:var(--sur);border:1px solid var(--brd);border-radius:var(--r1);font-size:12.5px}
+.sdc-it{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 8px;background:var(--sur);border:1px solid var(--brd);border-radius:var(--r1);font-size:12.5px}
 .sdc-it.sdc-ign{opacity:.45;text-decoration:line-through}
 .sdc-badge{font-size:9.5px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:4px;background:var(--sur2);color:var(--tx2);flex:none}
 .sdc-t-seq .sdc-badge,.sdc-t-sean .sdc-badge{background:var(--acc);color:#fff}
@@ -3326,7 +3326,7 @@ i.cov2-e{background:#1D4ED8}
 .sdc-t-doc .sdc-badge,.sdc-t-res .sdc-badge{background:#E0E7FF;color:#3730A3}
 .sdc-t-eval .sdc-badge{background:#FCE7F3;color:#9D174D}
 .sdc-t-intention{font-style:italic;color:var(--tx2)}
-.sdc-lbl{flex:1;min-width:0;overflow-wrap:anywhere}
+.sdc-lbl{flex:1 1 9em;min-width:0;overflow-wrap:anywhere}   /* V11.6.21 — base 9em : les pastilles passent dessous plutôt que d'écraser le texte */
 .sdc-dur{font-size:11px;color:var(--tx3);flex:none}
 .sdc-etat-existe{font-size:10px;font-weight:700;color:var(--acc);flex:none}
 .sdc-etat-creer{font-size:10px;font-weight:800;color:#92400E;background:#FEF3C7;border-radius:4px;padding:1px 5px;flex:none}
@@ -3988,7 +3988,7 @@ body:has(#sdc-bg) #font-ctrl{display:none}
         <span class="htile-ic">🆘</span>
         <span class="htile-tx">
           <span class="htile-t">Aide</span>
-          <span class="htile-s">Centre d'aide &amp; démarrage</span>
+          <span class="htile-s">Centre d'aide &amp; aide animée</span>
         </span>
       </button>
         </div>
@@ -4893,7 +4893,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.20';
+const APP_VERSION = 'v11.6.21';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -20768,6 +20768,10 @@ const _PAL_OUTILS_COURS = [
    sub:'Ancienne salle, salle 2 (Classique 2, îlots 7 / 8) ou salle 3 (salle tournée) ; rien n’est effacé',
    kw:'salle nouvelle ancienne classique 2 3 ilots 7 8 huit sept disposition techno plan choisir changer',
    run:()=>{ toggleSalle2(); }},   // V11.5.94 ; V11.6.14
+  {id:'act-aide-animee', icon:'🎬', label:'Aide animée (pas à pas)',
+   sub:'Ouvre la page d’animations : base, EDT, plans, séance, évaluation…',
+   kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
+   run:()=>{ openAideAnimee(); }},   // V11.6.21
   {id:'act-bilan-classe', icon:'📊', label:'Bilan de la classe',
    sub:'Cours effectués et à venir (jour par jour), progression, résultats, vie de classe — ou tapez le nom d’une classe (3E5)',
    kw:'bilan classe avancement cours restants effectues indicateurs resultats progression jusqu date periode trimestre semestre',
@@ -22172,6 +22176,9 @@ function renderParamsDonnees(){
   pane.appendChild(_paramsSection('params-pane-mode-demo', renderParamsModeDemo, '🎬', 'Mode démo (techno)', 'Charger un jeu de données fictif riche pour démonstration. Sauvegarde automatique avant installation, restauration en un clic.', 'psec-mode-demo', null));
 }
 
+// V11.6.21 — aide animée : page publiée à côté de l'appli (aide/index.html).
+function _aideAnimeeUrl(sujet){ let u='aide/index.html'; try{ u=new URL('aide/index.html', location.href).href; }catch(e){} return u+(sujet?'#'+sujet:''); }
+function openAideAnimee(sujet){ const u=_aideAnimeeUrl(sujet); const w=window.open(u,'_blank','noopener'); if(!w) location.href=u; }
 function renderParamsAide(){
   const pane=document.getElementById('params-pane-aide');
   if(!pane) return;
@@ -22198,6 +22205,18 @@ function renderParamsAide(){
     </div>
   `;
   pane.appendChild(hero);
+
+  // V11.6.21 — bandeau vers l'aide animée
+  const anim=document.createElement('div');
+  anim.id='aide-animee-bandeau';
+  anim.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#1C1917;color:#F5F5F4;border-radius:var(--r3);padding:.9rem 1.1rem;box-shadow:var(--sh)';
+  anim.innerHTML='<div style="font-size:26px;line-height:1">🎬</div>'+
+    '<div style="flex:1;min-width:240px"><div style="font-size:15px;font-weight:800">Aide animée : voir comment faire, étape par étape</div>'+
+    '<div style="font-size:12px;color:#D6D3D1;margin-top:2px">Courtes animations avec une classe fictive : importer la base et l’emploi du temps, créer ses plans, faire cours, évaluer…</div></div>';
+  const bAnim=document.createElement('button'); bAnim.className='bp'; bAnim.style.cssText='font-size:13px;padding:8px 14px'; bAnim.textContent='Ouvrir l’aide animée ↗';
+  bAnim.onclick=()=>openAideAnimee();
+  anim.appendChild(bAnim);
+  pane.appendChild(anim);
 
   const quick=buildParamsGroupSection('🚀 Démarrage rapide', 'Les parcours les plus fréquents pour commencer sans hésiter.', {collapsible:true, open:false});
   quick._body.innerHTML=`
@@ -50779,6 +50798,7 @@ function openRotatePlacesModal(){
   };
   btnRow.appendChild(btnCancel); btnRow.appendChild(btnOk);
   extra.appendChild(btnRow);
+  _modalSansPied();   // V11.6.21
   document.getElementById('mbg').classList.add('open');
 }
 
@@ -51320,6 +51340,7 @@ function _askRandomMixOptionsThenContinue(con){
   };
   btnRow.appendChild(btnCancel); btnRow.appendChild(btnOk);
   extra.appendChild(btnRow);
+  _modalSansPied();   // V11.6.21
   document.getElementById('mbg').classList.add('open');
 }
 
@@ -51624,6 +51645,7 @@ function _askSeparerSpacingThenRandomPlace(con, mixOptions){
   };
   btnRow.appendChild(btnCancel); btnRow.appendChild(btnOk);
   extra.appendChild(btnRow);
+  _modalSansPied();   // V11.6.21
   document.getElementById('mbg').classList.add('open');
 }
 
@@ -53534,7 +53556,11 @@ function showAboutModal(){
   ex.appendChild(root);
 }
 
+// V11.6.21 — fenêtre qui porte sa propre rangée « Annuler / Valider » :
+// on masque le pied générique (sinon deux « Annuler »). closeModal / showModal le rendent.
+function _modalSansPied(){ const a=document.querySelector('#mbg .modal-acts'); if(a) a.style.display='none'; }
 function showModal(titre, corps, onOk, okOnly, isHtml){
+  { const _da=document.querySelector('#mbg .modal-acts'); if(_da) _da.style.display=''; }   // V11.6.21
   document.getElementById('mt').textContent=titre||'';
   const mb=document.getElementById('mb');
   if(isHtml) mb.innerHTML=corps||'';
@@ -70347,7 +70373,7 @@ function openDeplacerContenu(slot, cc){
       showDropToast('⚠️ Rien à déplacer — cochez au moins un élément');
     }
   };
-  btnRow.appendChild(btnAnnuler); btnRow.appendChild(btnOk); extra.appendChild(btnRow);
+  btnRow.appendChild(btnAnnuler); btnRow.appendChild(btnOk); extra.appendChild(btnRow); _modalSansPied();   // V11.6.21
 
   document.getElementById('mbg').classList.add('open');
 }
