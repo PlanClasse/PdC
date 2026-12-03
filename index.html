@@ -657,6 +657,13 @@ body.mode-prof #prof-act-col-right{display:flex;flex-direction:column;gap:10px;m
 .ebep-note-in{flex:1;padding:4px 8px;border:1px solid var(--brd);border-radius:6px;background:var(--sur);color:var(--tx);font:inherit;font-size:12.5px}
 .ebep-note-x{background:none;border:none;color:#B91C1C;font-weight:700;cursor:pointer}
 @media (max-width:760px){ .ebep-det-g{grid-template-columns:1fr} }
+.ebep-ver{display:inline-flex;border:1px solid var(--brd);border-radius:8px;overflow:hidden;vertical-align:middle}
+.ebep-ver button{border:none;background:var(--sur);color:var(--tx2);font:inherit;font-size:12px;padding:3px 8px;cursor:pointer}
+.ebep-ver button+button{border-left:1px solid var(--brd)}
+.ebep-ver button.on{background:var(--acc);color:#fff;font-weight:700}
+.ebep-eval{border:1px solid var(--brd);border-radius:8px;padding:8px 12px;background:var(--sur)}
+.ebep-eval-l{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:13px}
+.ebep-eval-l label{display:flex;gap:5px;align-items:center;cursor:pointer}
 .ebep-stats-chip strong{color:var(--tx);font-weight:700}
 
 /* Bloc note "À faire cette semaine" */
@@ -4893,7 +4900,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.22';
+const APP_VERSION = 'v11.6.23';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -26491,7 +26498,29 @@ const EBEP_ADAPTS_BASE=[
   {key:'evalAdaptee', label:'Évaluation adaptée',    short:'Éval. adaptée', icon:'📝', builtin:true},
   {key:'evalAmenagee', label:'Évaluation aménagée',  short:'Éval. aménagée', icon:'📐', builtin:true},   // V11.5.93 — exclusive de « adaptée »
   {key:'tiersTps',    label:'Tiers temps',           short:'Tiers temps',   icon:'⏱', builtin:true},
+  // V11.6.23 — mise en forme de la copie d'évaluation (cumulable avec la version) et passation
+  {key:'policeGrande', label:'Police agrandie (14 pt)', short:'Police agrandie', icon:'🔠', builtin:true},
+  {key:'openDys',     label:'Police OpenDyslexic',   short:'OpenDyslexic',  icon:'Aa', builtin:true},
+  {key:'interligne',  label:'Interligne 1,5',        short:'Interligne 1,5', icon:'↕', builtin:true, tableau:false},
+  {key:'qFacult',     label:'Questions facultatives retirées du barème', short:'Questions facultatives', icon:'✂', builtin:true, tableau:false},
 ];
+/** V11.6.23 — Version d'évaluation d'une fiche : 'adaptee' | 'amenagee' | 'classique' (déduite des deux cases exclusives). */
+function _ebepVersion(f){ return !f ? 'classique' : (f.evalAdaptee ? 'adaptee' : (f.evalAmenagee ? 'amenagee' : 'classique')); }
+/** V11.6.23 — Pose la version (pure, modifie f) : 'classique' décoche les deux cases. */
+function _ebepVersionPoser(f, v){
+  if(!f) return f;
+  if(v==='adaptee') return _ebepAdaptPoser(f, 'evalAdaptee', true);
+  if(v==='amenagee') return _ebepAdaptPoser(f, 'evalAmenagee', true);
+  f.evalAdaptee=false; f.evalAmenagee=false; return f;
+}
+const EBEP_VERSIONS=[['classique','Classique'],['amenagee','Aménagée'],['adaptee','Adaptée']];
+/** V11.6.23 — Contrôle segmenté de la version (createElement). surChoix(v) appelé au clic. */
+function _ebepVersionSeg(f, surChoix){
+  const seg=document.createElement('span'); seg.className='ebep-ver'; seg.setAttribute('role','group'); seg.setAttribute('aria-label','Version d’évaluation');
+  const cur=_ebepVersion(f);
+  EBEP_VERSIONS.forEach(([v,l])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=l; b.className=(v===cur?'on':''); b.setAttribute('aria-pressed', String(v===cur)); b.onclick=()=>surChoix(v); seg.appendChild(b); });
+  return seg;
+}
 /** V11.5.93 — « Évaluation adaptée » et « Évaluation aménagée » s'excluent : cocher l'une décoche l'autre. Pure (modifie f). */
 const EBEP_EVAL_EXCLUSIFS=['evalAdaptee','evalAmenagee'];
 function _ebepAdaptPoser(f, key, val){
@@ -40705,6 +40734,10 @@ function getEbepInfoParts(uid, clsCode){
   if(fiche.evalAdaptee) parts.push('Évaluation adaptée');
   if(fiche.evalAmenagee) parts.push('Évaluation aménagée');   // V11.5.93
   if(fiche.tiersTps) parts.push('Tiers temps');
+  if(fiche.policeGrande) parts.push('Police agrandie');   // V11.6.23
+  if(fiche.openDys) parts.push('OpenDyslexic');
+  if(fiche.interligne) parts.push('Interligne 1,5');
+  if(fiche.qFacult) parts.push('Questions facultatives retirées');
   getEbepAdaptations().filter(a=>!a.builtin && fiche[a.key]).forEach(a=>parts.push(a.label));   // V11.4.51
   return parts;
 }
@@ -41204,7 +41237,9 @@ function renderEbepPage(){
   const t=el('table', 'ebep-tab');
   const th=el('tr');
   ['Élève','Classe'].forEach(x=>th.appendChild(el('th', 'ebep-tab-g', x)));
-  adapts.forEach(a=>{ const c=el('th', 'ebep-tab-a', a.icon+' '+a.short); c.title=a.label; th.appendChild(c); });
+  // V11.6.23 — une colonne « Version d'évaluation » à la place des deux cases exclusives ; colonnes tableau:false dans le détail seulement
+  const cols=[]; adapts.forEach(a=>{ if(a.key==='evalAdaptee') cols.push({ver:true}); else if(a.key!=='evalAmenagee' && a.tableau!==false) cols.push(a); });
+  cols.forEach(a=>{ const c=el('th', 'ebep-tab-a', a.ver ? '📝 Version d’évaluation' : a.icon+' '+a.short); c.title=a.ver ? 'Classique, aménagée ou adaptée' : a.label; th.appendChild(c); });
   th.appendChild(el('th', '', 'Besoin')); th.appendChild(el('th', '', 'Cette semaine'));
   const thead=el('thead'); thead.appendChild(th); t.appendChild(thead);
   const tbody=el('tbody'); t.appendChild(tbody);
@@ -41214,14 +41249,16 @@ function renderEbepPage(){
     const ap=_ebepAPreparer(l.fiche, l.uid, coursDe(l.cls));
     const tr=el('tr', 'ebep-tab-l'+(estOuvert?' ouvert':''));
     const tdN=el('td', 'ebep-tab-g');
-    const bn=el('button', 'ebep-nom', (estOuvert?'▾ ':'▸ ')+l.nom); bn.type='button'; bn.title='Afficher le détail';
+    const bn=el('button', 'ebep-nom', (estOuvert?'▾ ':'▸ ')+l.nom); bn.type='button';
+    const descNom=String(l.fiche.notes||'').trim(); bn.title=descNom ? descNom+'\n\n(clic : afficher le détail)' : 'Afficher le détail';   // V11.6.23 — description au survol
     bn.onclick=()=>{ _ebepPageState.ouvert=estOuvert ? null : cle; _ebepPageState.besoin=false; renderEbepPage(); };
     tdN.appendChild(bn);
     l.cats.forEach(c=>tdN.appendChild(el('span', 'ebep-cat', c)));
     tr.appendChild(tdN);
     tr.appendChild(el('td', 'ebep-tab-g', l.cls.toUpperCase()));
-    adapts.forEach(a=>{
+    cols.forEach(a=>{
       const td=el('td', 'ebep-tab-a');
+      if(a.ver){ td.appendChild(_ebepVersionSeg(l.fiche, v=>{ _ebepVersionPoser(l.fiche, v); saveS(); renderEbepPage(); })); tr.appendChild(td); return; }
       const cb=el('input'); cb.type='checkbox'; cb.checked=!!l.fiche[a.key]; cb.title=a.label+' — '+l.nom;
       cb.onchange=()=>{ if(typeof _ebepAdaptPoser==='function') _ebepAdaptPoser(l.fiche, a.key, cb.checked); else l.fiche[a.key]=cb.checked; saveS(); renderEbepPage(); };   // V11.5.93 — exclusivité
       td.appendChild(cb); tr.appendChild(td);
@@ -41234,15 +41271,39 @@ function renderEbepPage(){
     tr.appendChild(tdB);
     tr.appendChild(el('td', 'ebep-tab-a'+(ap.length?' ebep-apr':' ebep-muet'), ap.length ? ap.length+' à préparer' : '—'));
     tbody.appendChild(tr);
-    if(estOuvert) tbody.appendChild(_ebepDetail(l, ap, desc, adapts.length+4));
+    if(estOuvert) tbody.appendChild(_ebepDetail(l, ap, desc, cols.length+4));
   });
   const tot=el('tr', 'ebep-tab-tot'); tot.appendChild(el('td', 'ebep-tab-g', 'Total')); tot.appendChild(el('td'));
-  adapts.forEach(a=>tot.appendChild(el('td', 'ebep-tab-a', String(lignes.filter(l=>l.fiche[a.key]).length))));
+  cols.forEach(a=>tot.appendChild(el('td', 'ebep-tab-a', a.ver
+    ? lignes.filter(l=>_ebepVersion(l.fiche)==='amenagee').length+' am. · '+lignes.filter(l=>_ebepVersion(l.fiche)==='adaptee').length+' ad.'
+    : String(lignes.filter(l=>l.fiche[a.key]).length))));
   tot.appendChild(el('td')); tot.appendChild(el('td'));
   tbody.appendChild(tot);
   const boite=el('div', 'ebep-tab-boite'); boite.appendChild(t); body.appendChild(boite);
 }
 /** Détail d'un élève (maquette A), sous sa ligne du tableau. */
+/** V11.6.23 — Encadré « Évaluations » du détail d'un élève : version, mise en forme de la copie, passation. createElement. */
+function _ebepBlocEvaluations(f){
+  const el=(tag, cls, txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  const box=el('div', 'ebep-eval');
+  box.appendChild(el('div', 'ebep-det-h', 'Évaluations'));
+  const maj=()=>{ saveS(); renderEbepPage(); };
+  const l1=el('div', 'ebep-eval-l'); l1.appendChild(el('b', '', 'Version :'));
+  l1.appendChild(_ebepVersionSeg(f, v=>{ _ebepVersionPoser(f, v); maj(); }));
+  l1.appendChild(el('span', 'ebep-muet', 'par défaut pour toutes les évaluations'));
+  box.appendChild(l1);
+  const ligne=(titre, cles)=>{
+    const r=el('div', 'ebep-eval-l'); r.appendChild(el('b', '', titre));
+    cles.forEach(k=>{ const a=EBEP_ADAPTS_BASE.find(x=>x.key===k); if(!a) return;
+      const lab=el('label'); const cb=el('input'); cb.type='checkbox'; cb.checked=!!f[k];
+      cb.onchange=()=>{ _ebepAdaptPoser(f, k, cb.checked); maj(); };
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' '+a.label)); r.appendChild(lab); });
+    box.appendChild(r);
+  };
+  ligne('Mise en forme de la copie :', ['policeGrande','openDys','interligne']);
+  ligne('Passation :', ['tiersTps','qFacult']);
+  return box;
+}
 function _ebepDetail(l, ap, desc, span){
   const el=(tag, cls, txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
   const tr=el('tr', 'ebep-det-l'); const td=el('td'); td.colSpan=span; tr.appendChild(td);
@@ -41253,6 +41314,7 @@ function _ebepDetail(l, ap, desc, span){
     card.appendChild(bb);
     if(_ebepPageState.besoin) card.appendChild(el('div', 'ebep-det-desc', desc));
   }
+  card.appendChild(_ebepBlocEvaluations(l.fiche));   // V11.6.23
   const g=el('div', 'ebep-det-g'); card.appendChild(g);
   const c1=el('div'); c1.appendChild(el('div', 'ebep-det-h', 'À préparer — 7 prochains jours'));
   if(!ap.length) c1.appendChild(el('div', 'ebep-muet', 'Rien à préparer.'));
