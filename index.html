@@ -4893,7 +4893,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.21';
+const APP_VERSION = 'v11.6.22';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -61159,7 +61159,7 @@ function _jnlComposer(opts){
   const uids=(opts.uids||[]).filter(Boolean), note=opts.note||null;
   if(!note && !uids.length) return;
   const ancien=document.getElementById('jnl-comp'); if(ancien) ancien.remove();
-  const ov=_jnlEl('div','position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:470;display:flex;align-items:center;justify-content:center;padding:16px');
+  const ov=_jnlEl('div','position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:496;display:flex;align-items:center;justify-content:center;padding:16px');   // V11.6.22 — au-dessus de la fiche ouverte par Ctrl+K (z-index 495), sous #mbg (500)
   ov.id='jnl-comp';
   const box=_jnlEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:var(--sh2);width:min(520px,100%);padding:16px 18px;display:flex;flex-direction:column;gap:10px');
   ov.appendChild(box);
