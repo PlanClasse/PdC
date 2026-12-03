@@ -1657,6 +1657,8 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 .seat-nm.vlong{font-size:12px}
 .seat-badges-minor{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;pointer-events:none;min-height:0}
 .seat-badges-major{display:flex;gap:3px;justify-content:center;pointer-events:none;min-height:0}
+.s2-plan .seat-badges-minor,.s2-plan .seat-badges-major{position:absolute;left:50%;transform:translateX(-50%);bottom:-9px;z-index:4;flex-wrap:nowrap;white-space:nowrap}
+.s2-plan .seat-badges-minor+.seat-badges-major,.s2-plan .seat-badges-major+.seat-badges-minor{bottom:-23px}
 .seat-x{position:absolute;top:1px;right:3px;width:14px;height:14px;border-radius:50%;background:transparent;border:none;color:var(--tx3);font-size:15px;cursor:pointer;display:none;align-items:center;justify-content:center;line-height:1;padding:0}
 .seat.occupied:hover .seat-x{display:flex}.seat-x:hover{color:#B83228}
 /* Compteur participations — caché par défaut, affiché seulement si partic actif */
@@ -4900,7 +4902,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.23';
+const APP_VERSION = 'v11.6.24';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -49864,13 +49866,35 @@ function _s2Placement(l, Hs, o){
   }
   return {w:CANVAS_W, h:top+Htot+10, places, cadres};
 }
+/** V11.6.24 — Salles 2 et 3 : hauteur de tuile SANS les lignes de statuts (les pastilles de statut
+    débordent sous la tuile, en surimpression) : saisir un statut ne fait plus grandir tout le plan. */
+function _s2HauteurTuile(name){
+  if(!name) return H_BASE;
+  let h=H_BASE+((typeof _compBadgeLines==='function') ? _compBadgeLines(name) : 0);
+  if(typeof tafMode!=='undefined' && tafMode && typeof _tafPillList==='function' && _tafPillList()) h+=TAF_STRIP_H;
+  return h;
+}
+/** V11.6.24 — Réglages de la salle (îlots, reprise de l'ancienne salle, tables) repliés derrière « ⚙ ». */
+let _s2MenuOuvert=false;
+function _s2FermerMenu(){
+  _s2MenuOuvert=false;
+  const b=document.querySelector('.s2-nb-ilots'); if(b) b.style.display='none';
+  const o=document.getElementById('s2-menu'); if(o) o.setAttribute('aria-expanded','false');
+}
+document.addEventListener('pointerdown', e=>{ if(!_s2MenuOuvert) return; if(e.target && e.target.closest && e.target.closest('.s2-coin')) return; _s2FermerMenu(); });
 function renderSalle2(area){
   const cls=getCls(), lay=layout, seats=cls.seats||[];
-  let Hs=H_BASE; seats.forEach(n=>{ if(n) Hs=Math.max(Hs, seatHeight(n)); });
+  let Hs=H_BASE; seats.forEach(n=>{ if(n) Hs=Math.max(Hs, _s2HauteurTuile(n)); });   // V11.6.24 — statuts hors hauteur
   const s3=!!(S2_GEO[lay] && S2_GEO[lay].s3);
   const P=_s2Placement(lay, Hs, {nb:_s2NbIlots(cls), nSt:(cls.students||[]).length, seats, tables:s3 && _s3Tables(), largeur:s3 ? (area.clientWidth||0) : 0});
+  const coin=document.createElement('div'); coin.className='s2-coin'; coin.style.cssText='position:relative;height:0;width:100%;z-index:30';   // V11.6.24
+  const ouvrir=document.createElement('button'); ouvrir.type='button'; ouvrir.id='s2-menu'; ouvrir.textContent='⚙';
+  ouvrir.title='Réglages de la salle : îlots, reprise de l’ancienne salle, tables'; ouvrir.setAttribute('aria-label', ouvrir.title); ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert));
+  ouvrir.style.cssText='position:absolute;left:-18px;top:-24px;width:24px;height:24px;padding:0;border-radius:50%;border:1.5px solid var(--brd2);background:var(--sur);color:var(--tx2);font-size:13px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)';
+  coin.appendChild(ouvrir);
   const bar=document.createElement('div'); bar.className='s2-nb-ilots';
-  bar.style.cssText='display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:12px;font-weight:700;color:var(--tx2)';
+  bar.style.cssText='position:absolute;left:12px;top:-24px;display:'+(_s2MenuOuvert ? 'flex' : 'none')+';flex-wrap:wrap;align-items:center;gap:6px;width:max-content;max-width:380px;padding:10px 12px;font-size:12px;font-weight:700;color:var(--tx2);background:var(--sur);border:1px solid var(--brd);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18)';
+  ouvrir.onclick=()=>{ _s2MenuOuvert=!_s2MenuOuvert; bar.style.display=_s2MenuOuvert ? 'flex' : 'none'; ouvrir.setAttribute('aria-expanded', String(_s2MenuOuvert)); };
   if(_s2EstIlots(lay)){
     bar.appendChild(document.createTextNode('Îlots :'));
     [7,8].forEach(n=>{ const b=document.createElement('button'); b.type='button'; b.id='s2-ilots-'+n;
@@ -49891,7 +49915,7 @@ function renderSalle2(area){
     const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
     tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
-  area.appendChild(bar);
+  coin.appendChild(bar); area.appendChild(coin);   // V11.6.24 — plus de barre au-dessus du plan
   const wrap=document.createElement('div'); wrap.className='s2-plan';
   wrap.style.cssText='position:relative;width:'+P.w+'px;height:'+P.h+'px;flex-shrink:0';
   (P.tables||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-table';   // V11.6.14
