@@ -4900,7 +4900,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.25';
+const APP_VERSION = 'v11.6.26';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -78204,6 +78204,8 @@ function _tasSegNiveaux(court, onChange){
  *  toutes ses cases (les niveaux déjà posés pour lui sont remplacés). Sans effet si son
  *  cahier est marqué « Oublié ». Renvoie le nombre de cases mises à Parfait.
  *  cells = [{uid, nom, seg}] (seg facultatif : met l'affichage à jour). */
+/** V11.6.26 — Vérification des cahiers : l'élève a-t-il au moins un niveau saisi ? (« Oublié » est alors caché) */
+function _tirageAUnNiveau(E, uid){ return !!(E && E.niv && E.niv[uid] && Object.keys(E.niv[uid]).some(k=>E.niv[uid][k])); }
 function _tirageCahierToutOk(E, cells, uid){
   if(!uid || E.oubli[uid]) return 0;
   let n=0;
@@ -78230,7 +78232,8 @@ function _tirageRenderSaisie(box, fiche, hooks){
   const cahier=fiche.saisie==='cahier';
   const scope=hooks.scope||_tirageScope();   // V11.3.97 — portée de la fiche si fournie
   const persist=()=>saveS();
-  const setNiv=(uid, k, v)=>{ if(!E.niv[uid]) E.niv[uid]={}; if(v) E.niv[uid][k]=v; else delete E.niv[uid][k]; persist(); };
+  const oubliVis={}; const majOubli=(uid)=>{ if(oubliVis[uid]) oubliVis[uid](); };   // V11.6.26 — « Oublié » caché dès qu'un niveau est saisi
+  const setNiv=(uid, k, v)=>{ if(!E.niv[uid]) E.niv[uid]={}; if(v) E.niv[uid][k]=v; else delete E.niv[uid][k]; persist(); majOubli(uid); };
 
   const wrap=_tasEl('div','border:1.5px solid var(--acc);border-radius:var(--r2);padding:10px 12px;margin:4px 0 12px;background:var(--sur);text-align:left');
   box.appendChild(wrap);
@@ -78257,7 +78260,7 @@ function _tirageRenderSaisie(box, fiche, hooks){
     const crits=_tirageCahierCrit();
     const bar=_tasEl('div','display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px');
     bar.appendChild(_tasEl('span','font-size:11px;color:var(--tx3)','Tout remplir'));
-    const all=_tasSegNiveaux(true, v=>{ if(v) (all._cells||[]).forEach(c=>{ if(!E.oubli[c.uid]){ c.seg.set(v); if(!E.niv[c.uid]) E.niv[c.uid]={}; E.niv[c.uid][c.nom]=v; } }); persist(); all.set(''); });
+    const all=_tasSegNiveaux(true, v=>{ if(v) (all._cells||[]).forEach(c=>{ if(!E.oubli[c.uid]){ c.seg.set(v); if(!E.niv[c.uid]) E.niv[c.uid]={}; E.niv[c.uid][c.nom]=v; majOubli(c.uid); } }); persist(); all.set(''); });
     all.el.style.width='112px'; bar.appendChild(all.el);
     const critBtn=_tasEl('button','margin-left:auto;font-size:11px;padding:3px 9px;border:1px solid var(--brd);border-radius:6px;background:var(--sur2);color:var(--tx2);cursor:pointer;font-family:inherit','Critères…');
     critBtn.type='button'; bar.appendChild(critBtn); wrap.appendChild(bar);
@@ -78276,7 +78279,7 @@ function _tirageRenderSaisie(box, fiche, hooks){
     const okBtn=(uid, cells)=>{
       const b=_tasEl('button','height:26px;padding:0 10px;border:1.5px solid #15803D;border-radius:13px;background:#fff;color:#15803D;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap','✓ Tout OK');
       b.type='button'; b.className='tas-toutok'; b.title='Mettre « Parfait » à tous les critères de cet élève';
-      b.onclick=()=>{ _tirageCahierToutOk(E, cells, uid); persist(); };
+      b.onclick=()=>{ _tirageCahierToutOk(E, cells, uid); persist(); majOubli(uid); };
       return b;
     };
     /* V11.5.111 — « Cahier à mettre à jour et à représenter » (remplace la mention //MAJ// en remarque) */
@@ -78310,7 +78313,8 @@ function _tirageRenderSaisie(box, fiche, hooks){
         const co=_tasEl('div',rc+';justify-content:center');
         const b=_tasEl('button','height:26px;padding:0 10px;border:1.5px solid var(--brd);border-radius:13px;background:var(--sur);color:var(--tx2);font-size:11px;cursor:pointer;font-family:inherit','Oublié');
         b.type='button';
-        const peindre=()=>{ const on=!!E.oubli[s.uid]; b.style.background=on?'#D97706':'var(--sur)'; b.style.color=on?'#fff':'var(--tx2)'; b.style.borderColor=on?'#D97706':'var(--brd)'; griser(s.uid); };
+        const peindre=()=>{ const on=!!E.oubli[s.uid]; b.style.background=on?'#D97706':'var(--sur)'; b.style.color=on?'#fff':'var(--tx2)'; b.style.borderColor=on?'#D97706':'var(--brd)'; b.style.visibility=(!on && _tirageAUnNiveau(E, s.uid))?'hidden':''; griser(s.uid); };
+        oubliVis[s.uid]=peindre;
         b.onclick=()=>{ if(E.oubli[s.uid]) delete E.oubli[s.uid]; else E.oubli[s.uid]=true; persist(); peindre(); };
         co.appendChild(b); grid.appendChild(co); setTimeout(peindre,0);
         { const cm=_tasEl('div',rc+';justify-content:center'); cm.appendChild(majBtn(s.uid)); grid.appendChild(cm); }
@@ -78342,7 +78346,8 @@ function _tirageRenderSaisie(box, fiche, hooks){
       const c=_tasEl('div',cellCss);
       const b=_tasEl('button','height:26px;padding:0 12px;border:1.5px solid var(--brd);border-radius:13px;background:var(--sur);color:var(--tx2);font-size:11px;cursor:pointer;font-family:inherit','Oublié');
       b.type='button';
-      const peindre=()=>{ const on=!!E.oubli[s.uid]; b.style.background=on?'#D97706':'var(--sur)'; b.style.color=on?'#fff':'var(--tx2)'; b.style.borderColor=on?'#D97706':'var(--brd)'; griser(s.uid); };
+      const peindre=()=>{ const on=!!E.oubli[s.uid]; b.style.background=on?'#D97706':'var(--sur)'; b.style.color=on?'#fff':'var(--tx2)'; b.style.borderColor=on?'#D97706':'var(--brd)'; b.style.visibility=(!on && _tirageAUnNiveau(E, s.uid))?'hidden':''; griser(s.uid); };
+      oubliVis[s.uid]=peindre;
       b.onclick=()=>{ if(E.oubli[s.uid]) delete E.oubli[s.uid]; else E.oubli[s.uid]=true; persist(); peindre(); };
       c.appendChild(b); grid.appendChild(c);
       setTimeout(peindre,0);
