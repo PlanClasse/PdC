@@ -1657,8 +1657,6 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 .seat-nm.vlong{font-size:12px}
 .seat-badges-minor{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;pointer-events:none;min-height:0}
 .seat-badges-major{display:flex;gap:3px;justify-content:center;pointer-events:none;min-height:0}
-.s2-plan .seat-badges-minor,.s2-plan .seat-badges-major{position:absolute;left:50%;transform:translateX(-50%);bottom:-9px;z-index:4;flex-wrap:nowrap;white-space:nowrap}
-.s2-plan .seat-badges-minor+.seat-badges-major,.s2-plan .seat-badges-major+.seat-badges-minor{bottom:-23px}
 .seat-x{position:absolute;top:1px;right:3px;width:14px;height:14px;border-radius:50%;background:transparent;border:none;color:var(--tx3);font-size:15px;cursor:pointer;display:none;align-items:center;justify-content:center;line-height:1;padding:0}
 .seat.occupied:hover .seat-x{display:flex}.seat-x:hover{color:#B83228}
 /* Compteur participations — caché par défaut, affiché seulement si partic actif */
@@ -4902,7 +4900,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.24';
+const APP_VERSION = 'v11.6.25';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -49866,8 +49864,8 @@ function _s2Placement(l, Hs, o){
   }
   return {w:CANVAS_W, h:top+Htot+10, places, cadres};
 }
-/** V11.6.24 — Salles 2 et 3 : hauteur de tuile SANS les lignes de statuts (les pastilles de statut
-    débordent sous la tuile, en surimpression) : saisir un statut ne fait plus grandir tout le plan. */
+/** V11.6.24 — Salles 2 et 3 : hauteur COMMUNE des tuiles, sans les lignes de statuts.
+    V11.6.25 — seule la tuile de l'élève qui a des statuts grandit (de la différence seatHeight − hauteur commune). */
 function _s2HauteurTuile(name){
   if(!name) return H_BASE;
   let h=H_BASE+((typeof _compBadgeLines==='function') ? _compBadgeLines(name) : 0);
@@ -49934,7 +49932,8 @@ function renderSalle2(area){
   P.places.forEach(p=>{
     const name=seats[p.idx]||null;
     const s=makeSeat(p.idx, name, p.volante ? 'floating' : '');
-    s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+p.h+'px;top:'+p.y+'px;left:'+p.x+'px;';
+    const _hPlus=name ? Math.max(0, seatHeight(name)-_s2HauteurTuile(name)) : 0;   // V11.6.25 — statuts : cette tuile seulement
+    s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+p.y+'px;left:'+p.x+'px;'+(_hPlus ? 'z-index:3;' : '');
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
     _applyGenderColor(s, name);
     if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
