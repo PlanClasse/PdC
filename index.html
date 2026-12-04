@@ -4904,7 +4904,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.29';
+const APP_VERSION = 'v11.6.30';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -13487,6 +13487,22 @@ function isSlotCancelled(dateStr, debut, clsCode){
 const SEANCE_CHECK_FROM = new Date('2026-03-25T08:00:00');
 const SEANCE_CHECK_DELAY_MIN = 15; // minutes après la fin du cours
 
+/** V11.6.30 — Saisies faites pendant UN cours (slotKey) d'une classe, demi-groupes compris :
+ *  statuts, compétences, observations, participations → {statuts, comps, obs, part} ou null s'il n'y a rien.
+ *  slotKey null : n'importe quel cours (court-circuit). Lit les magasins par créneau (pas liveComps, cumulatif). */
+function _psSaisiesDuCours(clsCode, slotKey){
+  const cls=String(clsCode||'').toLowerCase(); if(!cls) return null;
+  const pref=slotKey ? String(slotKey)+'|' : '';
+  const duCours=(k)=>{ k=String(k); if(pref && k.indexOf(pref)!==0) return false; const pr=k.split('|'); return pr.slice(1).some(x=>String(x).toLowerCase()===cls || String(x).toLowerCase().indexOf(cls+'-')===0); };
+  const nonVide=(o, f)=>Object.values(o||{}).some(f);
+  const r={
+    statuts:Object.keys(S.statutsCours||{}).some(k=>duCours(k) && nonVide(S.statutsCours[k], v=>Array.isArray(v)?v.length>0:!!v)),
+    comps:Object.keys(S.evalComps||{}).some(k=>duCours(k) && nonVide(S.evalComps[k], m=>nonVide(m, v=>v>0))),
+    obs:Object.keys(S.obsCours||{}).some(k=>duCours(k) && nonVide(S.obsCours[k], v=>String(v||'').trim())),
+    part:Object.keys(S.participations||{}).some(k=>duCours(k) && nonVide(S.participations[k], v=>(+v||0)>0)),
+  };
+  return (r.statuts || r.comps || r.obs || r.part) ? r : null;
+}
 function getPendingSeances(){
   const now = new Date();
   const todayStr = toDateStr(now);
@@ -13517,7 +13533,11 @@ function getPendingSeances(){
       const hasObs     = Object.keys(S.obsCours||{}).some(k=>
         _obsKeyCls(k)===clsCode
         && Object.values(S.obsCours[k]||{}).some(v=>String(v||'').trim()));
-      if(!hasStatuts && !hasComps && !hasObs) continue;
+      // V11.6.30 — (audit du 04/12) ces trois indices valaient pour TOUTE la classe et restaient vrais pour
+      // toujours (liveComps est cumulatif, obsCours n'est jamais vidé) : n'importe quel cours sans rien de
+      // saisi était réclamé. Ils ne servent plus qu'à court-circuiter une classe sans aucune saisie ; la
+      // décision se prend créneau par créneau plus bas (_psSaisiesDuCours).
+      if(!hasStatuts && !hasComps && !hasObs && !_psSaisiesDuCours(clsCode, null)) continue;
 
       // Find the most recent finished slot where this class actually had a course
       let found = false;
@@ -13544,6 +13564,8 @@ function getPendingSeances(){
           if(ev.cancelled) continue; // cours annulé
           const slot = matchBellSlot(ev.start);
           if(!slot.debut || !slot.fin) continue;
+          // V11.6.30 — absence déclarée / cours annulé (S.absences, annulations de l'EDT) : comme « Cours non saisis »
+          try{ if(typeof isSlotCancelled==='function' && isSlotCancelled(dateStr, slot.debut, clsCode)) continue; }catch(e){}
 
           const endTime = new Date(dateStr+'T'+slot.fin+':00');
           const diffMin = (now - endTime)/60000;
@@ -13560,11 +13582,13 @@ function getPendingSeances(){
             if(readSeancesBucket(clsCode, _grpPS).some(s=>s.slotKey===slotKey)) continue;
           }
 
+          const _sc=_psSaisiesDuCours(clsCode, slotKey);   // V11.6.30 — ce qui a été saisi PENDANT ce cours
+          if(!_sc) continue;
           pending.push({
             clsCode, dateStr, slotKey, decisionKey,
             debut: slot.debut, fin: slot.fin,
             label: clsCode.toUpperCase()+' · '+dateStr+' · '+slot.debut+'–'+slot.fin,
-            hasStatuts, hasComps, hasObs
+            hasStatuts:_sc.statuts, hasComps:_sc.comps, hasObs:_sc.obs, hasPart:_sc.part
           });
           found = true;
           break;
@@ -13732,6 +13756,42 @@ function _ajustementsSansTaches(liste, apres){
     else retires++;
   });
   return {liste:out, retires};
+}
+/** V11.6.30 — Données mortes de l'ancien moteur de reports (audit du 04/12). Pure sur `st` (le modifie), rend les
+ *  comptes. o = {bascule:'AAAA-MM-JJ', today, debutAnnee, apres(dateStr, cls), sauve(slotKey, cls)}.
+ *  – report (freeItem « reporter ») d'un cours de classe après la bascule, CRÉÉ après la bascule (horodatage de son
+ *    id) : doublon de « À reprendre » → retiré ; posé sur un cours passé déjà enregistré → plus visible nulle part → retiré.
+ *    Les reports d'avant la bascule (« Report de l'ancien planning ») et ceux des groupes restent.
+ *  – rappels de tâches déjà traités (done) → retirés ;
+ *  – ajustements et alertes de planning d'une année scolaire précédente → retirés. */
+function _ancienMoteurNettoyer(st, o){
+  const n={reports:0, rappels:0, ajustements:0, alertes:0}; if(!st || !o) return n;
+  const tB=o.bascule ? Date.parse(o.bascule+'T00:00:00') : NaN;
+  const ne=(fi)=>{ const m=/^(?:rep|adj)_(\d{12,})_/.exec(String((fi&&fi.id)||'')); return m ? +m[1] : NaN; };
+  Object.keys(st.edtProgMapping||{}).forEach(k=>{
+    const e=st.edtProgMapping[k]; if(!e || !Array.isArray(e.freeItems)) return;
+    const i=k.lastIndexOf('|'); if(i<0) return; const sk=k.slice(0,i), cls=k.slice(i+1), d=sk.slice(0,10);
+    let apres=false; try{ apres=!!o.apres(d, cls); }catch(x){} if(!apres) return;
+    const garde=e.freeItems.filter(fi=>{
+      if(!fi || fi.type!=='reporter') return true;
+      if(!isNaN(tB) && ne(fi)>=tB) return false;
+      let sv=false; try{ sv=d<o.today && !!o.sauve(sk, cls); }catch(x){}
+      return !sv; });
+    n.reports+=e.freeItems.length-garde.length; if(garde.length!==e.freeItems.length) e.freeItems=garde; });
+  if(Array.isArray(st.rappelsTaches)){ const a=st.rappelsTaches.length; st.rappelsTaches=st.rappelsTaches.filter(r=>r && !r.done); n.rappels=a-st.rappelsTaches.length; }
+  [['planningAdjustments','ajustements'],['pendingPlanningAlerts','alertes']].forEach(([k,c])=>{
+    if(!Array.isArray(st[k]) || !o.debutAnnee) return; const a=st[k].length;
+    st[k]=st[k].filter(x=>!(x && x.slotKey && String(x.slotKey).slice(0,10)<o.debutAnnee)); n[c]=a-st[k].length; });
+  return n;
+}
+function _purgerAncienMoteur(){
+  if(!S.planningBascule) return null;
+  const today=(typeof _appToday==='function') ? _appToday() : toDateStr(new Date());
+  const n=_ancienMoteurNettoyer(S, {bascule:S.planningBascule, today, debutAnnee:getAnneeScolaire()+'-09-01',
+    apres:(d, cls)=>_sdcApresBascule(d, cls),
+    sauve:(sk, cls)=>{ try{ return _sdcSeancesEnregistrees(cls).some(x=>x && x.slotKey===sk); }catch(e){ return false; } }});
+  if(n.reports+n.rappels+n.ajustements+n.alertes){ try{ if(typeof invalidateLayoutCache==='function') invalidateLayoutCache(); }catch(e){} try{ saveS(); }catch(e){} }
+  return n;
 }
 /** Impur. Nettoie S.planningAdjustments et S.pendingPlanningAlerts. Idempotent. */
 function _purgerAjustementsApresBascule(){
@@ -19163,7 +19223,7 @@ function showPendingSeanceModal(items){
 
   const intro=document.createElement('div');
   intro.style.cssText='font-size:12px;color:var(--tx2);margin-bottom:8px;line-height:1.5';
-  intro.textContent='Cochez "Enregistrer" pour valider une séance, "Ignorer" pour ne plus en tenir compte.';
+  intro.textContent='Cours terminés où des statuts, observations, participations ou compétences ont été saisis, sans séance enregistrée. Cochez "Enregistrer" pour valider une séance, "Ignorer" pour ne plus en tenir compte. Rien n\'est coché d\'office.';
 
   wrap.appendChild(intro);
   wrap.insertBefore(btnWrapTop, intro);
@@ -19186,12 +19246,12 @@ function showPendingSeanceModal(items){
     info.textContent=item.label;
     const detail=document.createElement('div');
     detail.style.cssText='font-size:10px;color:var(--tx3);font-weight:400;margin-top:1px';
-    detail.textContent=[item.hasStatuts?'Statuts':null,item.hasComps?'Compétences':null,item.hasObs?'Observations':null].filter(Boolean).join(' · ');
+    detail.textContent=[item.hasStatuts?'Statuts':null,item.hasComps?'Compétences':null,item.hasObs?'Observations':null,item.hasPart?'Participations':null].filter(Boolean).join(' · ');
     info.appendChild(detail);
 
     const saveLabel=document.createElement('label');
     saveLabel.style.cssText='display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-size:10px;font-weight:600;color:var(--acc);white-space:nowrap';
-    const saveCb=document.createElement('input'); saveCb.type='checkbox'; saveCb.checked=true;
+    const saveCb=document.createElement('input'); saveCb.type='checkbox'; saveCb.checked=false;   // V11.6.30 — plus coché d'office
     saveCb.style.cssText='width:16px;height:16px;accent-color:var(--acc);cursor:pointer';
     saveLabel.appendChild(saveCb); saveLabel.appendChild(document.createTextNode('Enregistrer'));
 
@@ -19213,7 +19273,8 @@ function showPendingSeanceModal(items){
 
     // ── Corps enrichi (visible par défaut si "Enregistrer" coché) ──
     const body=document.createElement('div');
-    body.style.cssText='display:flex;flex-direction:column;gap:8px;padding:10px 12px;background:var(--bg);border-top:1px solid var(--brd)';
+    body.style.cssText='display:none;flex-direction:column;gap:8px;padding:10px 12px;background:var(--bg);border-top:1px solid var(--brd)';   // V11.6.30 — replié tant que « Enregistrer » n'est pas coché
+    chev.style.transform='';
 
     // Toggle accordéon via chevron
     hdr.onclick=(e)=>{
@@ -56032,6 +56093,10 @@ function openSaveSeance(){
         // La différence est sémantique (commencée vs non démarrée), pas structurelle pour le futur
       });
     });
+    // V11.6.30 — après la bascule (« Saisir mes cours »), le non-fait est proposé dans « À reprendre » à partir
+    // de la séance enregistrée : l'ancien rappel posait EN PLUS un report sur le créneau suivant de la classe
+    // (parfois celui de l'autre demi-groupe, ou un cours annulé) — doublons et restes invisibles (audit du 04/12).
+    if(rappelsACreer.length && typeof _sdcApresBascule==='function' && _sdcApresBascule(String(slotKey).slice(0,10), curCls)) rappelsACreer.length=0;
     if(rappelsACreer.length){
       if(!S.rappelsTaches) S.rappelsTaches=[];
       rappelsACreer.forEach(rappel=>{
@@ -77194,6 +77259,7 @@ if(window._migrationsEchouees && window._migrationsEchouees.length){
 // V11.3.96 — ajustements « à valider » hérités de l'ancien report automatique : sans
 // objet après la bascule (tâches proposées dans « Saisir mes cours »). Idempotent.
 try{ window._ajustPurges=_purgerAjustementsApresBascule(); }catch(e){ console.warn('[sdc] ajustements', e); }
+try{ window._ancienMoteurPurge=_purgerAncienMoteur(); }catch(e){ console.warn('[sdc] ancien moteur', e); }   // V11.6.30
 try{
   const _rl=_sdcRecupererLignes();
   window._sdcRecupRapport=_rl;
