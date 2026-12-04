@@ -4900,7 +4900,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.27';
+const APP_VERSION = 'v11.6.28';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -31478,6 +31478,17 @@ function _sccChapitres(prog, se, planifiees){
   (planifiees||[]).forEach(p=>{ if(p && p.seq) add(p.seq.id, p.sean && p.sean.id); });
   return L;
 }
+/** V11.6.28 — Évaluations de séquence programmées sur un cours (planning / Saisir mes cours : freeItems « eval »),
+ *  toutes (pas seulement la première), pour la classe et le demi-groupe du cours. → [{titre, type, cle}] */
+function _sccEvalsProg(sk, cls, bucket){
+  const M=S.edtProgMapping||{}, out=[], vus=new Set(), prog=_sccProg(cls);
+  [cls, bucket].filter(Boolean).forEach(c=>[c, String(c).toLowerCase()].forEach(cc=>{ const m=M[sk+'|'+cc]; (m && Array.isArray(m.freeItems) ? m.freeItems : []).forEach(fi=>{
+    if(!fi || fi.type!=='eval') return; const cle=(fi.seqId||'')+'|'+(fi.evalId||fi.id||fi.label||''); if(vus.has(cle)) return; vus.add(cle);
+    let titre=String(fi.label||'').trim()||'Évaluation', type='évaluation';
+    try{ const seq=prog.find(q=>q && q.id===fi.seqId), ev=seq && (seq.evals||[]).find(e=>e && e.id===fi.evalId); if(ev){ titre=String(ev.titre||ev.contenu||'').trim()||(ev.isFinal ? 'Évaluation finale' : 'Point d’étape'); type=_evalTypeLabel(ev); } }catch(e){}
+    out.push({titre, type, cle}); }); }));
+  return out;
+}
 function _sccProg(cls){ try{ const lv=(typeof _scopeLevelOf==='function') ? _scopeLevelOf(cls) : String(cls).replace(/\d+$/,''); return getProgression(lv)||[]; }catch(e){ return []; } }
 function _sccPlanifiees(sk, cls){ try{ return _fdjGetAllPlannedSeances(sk, cls)||[]; }catch(e){ return []; } }
 /** Cours enregistrés AVANT sk, du plus récent au plus ancien (classe et ses demi-groupes). */
@@ -31521,6 +31532,11 @@ function _sccRendre(){
     c.className=rouge ? 'scc-eval' : 'scc-dist'; c.appendChild(_sccEl('div','font-weight:900;font-size:'+(rouge ? '18px;color:#B91C1C' : '13.5px;color:#1D4ED8'), titre));
     (lignes||[]).forEach(l=>c.appendChild(_sccEl('div','font-size:13.5px;line-height:1.45;color:var(--tx)', l))); return c; };
   const evals=(k)=>{ try{ return _evlDuCours(cls, k)||[]; }catch(e){ return []; } };
+  // V11.6.28 — encart évaluation : évaluations de la page Évaluations ET évaluations de séquence programmées sur le cours
+  const lignesEval=(k, bucket)=>{ const E=evals(k), L=E.map(libEval), vus=new Set(E.map(e=>String(e.titre||'').trim().toLowerCase()));
+    let P=[]; try{ P=_sccEvalsProg(k, cls, bucket); }catch(e){}
+    P.forEach(x=>{ const t=String(x.titre).trim().toLowerCase(); if(vus.has(t)) return; vus.add(t); L.push((x.type && x.type!=='évaluation' ? x.type.charAt(0).toUpperCase()+x.type.slice(1)+' · ' : '')+x.titre); });
+    return L; };
   const libEval=(e)=>{ let t=e.titre||'Évaluation'; try{ const ty=_evlType(e.type); if(ty && ty.id!=='eval') t=ty.l+' · '+t; }catch(x){} return t+(e.mode!=='crit' && e.bareme ? ' · /'+String(e.bareme).replace('.',',') : ''); };
   const chapitres=(parent, L, grand)=>{ if(!L.length){ parent.appendChild(_sccEl('div','font-size:14px;color:var(--tx3);font-style:italic;margin-top:6px','Pas de chapitre rattaché')); return; }
     L.forEach(x=>{ parent.appendChild(_sccEl('div','font-size:'+(grand ? 21 : 17)+'px;font-weight:900;color:#1E3A8A;line-height:1.15;margin-top:8px', x.seq.titre||'Séquence'));
@@ -31541,7 +31557,7 @@ function _sccRendre(){
     const gl=_sccGroupe(bucket); if(gl) dl.appendChild(_sccEl('span','background:var(--acc);color:#fff;padding:1px 9px;border-radius:10px;font-size:11px;font-weight:800', '👥 '+gl));
     chapitres(g, _sccChapitres(prog, se, _sccPlanifiees(k, cls)), true);
     if(String(se.contenu||'').trim()){ g.appendChild(lab('Contenu')); g.appendChild(_sccEl('div','font-size:14px;line-height:1.45;white-space:pre-line', String(se.contenu).trim())); }
-    const E=evals(k); if(E.length) g.appendChild(encart('eval','📝 ÉVALUATION', E.map(libEval)));
+    const E=lignesEval(k, bucket); if(E.length) g.appendChild(encart('eval','📝 ÉVALUATION', E));
     const vues=(se.taskRows && se.taskRows.length) ? se.taskRows.map(tr=>({label:tr.label||'', etat:_scprecEtatVu(tr.stateLabel, tr.remainingMn), reste:tr.remainingMn})) : [];
     let act=''; try{ act=_scprecLignesTaches(vues); }catch(e){}
     if(act){ g.appendChild(lab('Activité')); const a=_sccEl('div','font-size:14px;line-height:1.45'); a.innerHTML=act; g.appendChild(a); }
@@ -31573,7 +31589,7 @@ function _sccRendre(){
   cote.appendChild(lab(dj===today ? 'Aujourd’hui · '+hj.replace(':',' h ') : 'Ce cours · '+DJ.ilya+' · '+hj.replace(':',' h '), 'margin-top:0'));
   cote.appendChild(_sccEl('div','font-size:23px;font-weight:900;line-height:1.1', DJ.court));
   const PL=_sccPlanifiees(sk, cls), LJ=_sccChapitres(prog, null, PL); chapitres(cote, LJ, false);
-  const EJ=evals(sk); if(EJ.length) cote.appendChild(encart('eval','📝 ÉVALUATION', EJ.map(libEval)));
+  const EJ=lignesEval(sk, ''); if(EJ.length) cote.appendChild(encart('eval','📝 ÉVALUATION', EJ));
   let txt=''; try{ txt=_sdcTexteInitial(cls, sk)||''; }catch(e){}
   if(txt.trim()){ cote.appendChild(lab('Contenu saisi')); cote.appendChild(_sccEl('div','font-size:13.5px;line-height:1.45;white-space:pre-line;max-height:180px;overflow:auto', txt.trim())); }
   let aD=[]; try{ aD=(_docsDistribuesAuCours(sk, cls)||[]).map(_impLibelle); }catch(e){} if(aD.length) cote.appendChild(encart('dist','📦 À DISTRIBUER', [aD.join(' · ')]));
