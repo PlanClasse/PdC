@@ -3394,6 +3394,10 @@ body:has(#sdc-bg) .mobile-menu-btn{display:none}
 /* V11.4.35 — zone « À reprendre » : un bloc par cours d'origine */
 .sdc-restes-h{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
 .sdc-restes-n{font-size:11px;color:var(--tx3)}
+.sdc-restes-menage{margin-left:auto;font-size:11.5px;font-weight:700;padding:2px 9px;min-height:0;border-radius:6px;border:1px solid var(--brd);background:var(--sur);cursor:pointer}
+.sdc-restes-mz{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;margin:0 0 8px}
+.sdc-restes-mz input{font:inherit;font-size:12px;padding:2px 6px}
+.sdc-restes-go{font-size:11.5px;font-weight:700;padding:3px 10px;min-height:0;border-radius:6px;border:1px solid #92400E;background:#FEF3C7;color:#92400E;cursor:pointer}
 .sdc-rg{border:1px solid var(--brd);border-radius:8px;overflow:hidden;margin-bottom:8px}
 .sdc-rg-h{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 10px;font-size:12px;font-weight:700;color:#fff}
 .sdc-rg-h .sdc-rg-t{flex:1;min-width:0}
@@ -4900,7 +4904,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.28';
+const APP_VERSION = 'v11.6.29';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -36473,11 +36477,41 @@ function _sdcRestes(seances, prog, bascule, avantSlotKey, grpDe){
         const r=(tr&&tr.remainingMn)!=null&&(tr&&tr.remainingMn)!=='' ? tr.remainingMn : (se.tachePartiels||{})[key];
         duree=parseInt(r,10)||0;
       } else duree=parseInt((tr&&tr.duree)||0,10)||0;
-      out.push({id:se.slotKey+'#'+cleNote, srcSlot:se.slotKey, key, cleNote, label, etat, duree, ref});
+      out.push({id:se.slotKey+'#'+cleNote, srcSlot:se.slotKey, key, cleNote, label, etat, duree, ref, gSrc});
     });
   });
   out.sort((a,b)=>a.srcSlot.localeCompare(b.srcSlot));
-  return out;
+  return (typeof _sdcRestesFiltrer==='function') ? _sdcRestesFiltrer(out, seances, avantSlotKey, gOf) : out;   // typeof : harnais isolés
+}
+/** V11.6.29 — « À reprendre » ne garde que ce qui reste VRAIMENT à faire (audit du 04/12 : 130 propositions,
+ *  dont des tâches faites depuis, des reports de fin septembre, et chaque tâche en double sur un cours de
+ *  classe entière). Pure. Un reste disparaît :
+ *   – s'il a été FAIT dans un cours enregistré plus tard (même libellé, ou même tâche de bibliothèque) ;
+ *   – s'il a été de nouveau reporté ou commencé plus tard (le report le plus récent le remplace) ;
+ *  et les restes de même libellé venus des deux demi-groupes n'en font qu'un (le plus récent), qui porte
+ *  les autres dans `jumeaux` (reprendre / ignorer les traite ensemble). Cours « compatibles » : même
+ *  demi-groupe, ou classe entière d'un côté ou de l'autre. */
+function _sdcRestesFiltrer(out, seances, avantSlotKey, gOf){
+  const norm=(t)=>String(t||'').replace(/^\[[^\]]*\]\s*/,'').replace(/\s*\(suite\)\s*$/,'').replace(/\s+-\s*\d+\s*min$/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+  const g=(sk)=>{ try{ return (typeof gOf==='function' && gOf(sk)) || ''; }catch(e){ return ''; } };
+  const SE=(Array.isArray(seances)?seances:[]).filter(se=>se && se.slotKey && (!avantSlotKey || String(se.slotKey)<String(avantSlotKey)));
+  const compat=(a,b)=>!a || !b || a===b;
+  const etatDe=(tr)=>{ const st=(tr&&tr.stateLabel)||''; return st==='Faite' ? 'fait' : (st==='Reportée' || st==='Commencée / partielle') ? 'reste' : ''; };
+  const memeTache=(p, se, tr)=>{
+    if(norm(tr.label)===norm(p.label)) return true;
+    if(!p.ref) return false;
+    const m1=String(tr.key||'').match(/^mo_(\d+)$/), m2=String(tr.key||'').match(/^mo_(.+)_(\d+)$/);
+    if(m1) return se.seanId===p.ref.seanId && +m1[1]===p.ref.moIdx;
+    if(m2) return m2[1]===p.ref.seanId && +m2[2]===p.ref.moIdx;
+    return false;
+  };
+  const garde=out.filter(p=>!SE.some(se=>String(se.slotKey)>String(p.srcSlot) && compat(g(se.slotKey), p.gSrc||'')
+    && (Array.isArray(se.taskRows)?se.taskRows:[]).some(tr=>tr && etatDe(tr) && memeTache(p, se, tr))));
+  const parLib=new Map();
+  garde.forEach(p=>{ const k=norm(p.label)+'|'+p.etat; const x=parLib.get(k); if(!x || String(p.srcSlot)>String(x.srcSlot)) parLib.set(k, p); });
+  return garde.filter(p=>parLib.get(norm(p.label)+'|'+p.etat)===p).map(p=>{
+    const J=garde.filter(q=>q!==p && norm(q.label)+'|'+q.etat===norm(p.label)+'|'+p.etat).map(q=>({srcSlot:q.srcSlot, key:q.key, cleNote:q.cleNote}));
+    return J.length ? Object.assign({}, p, {jumeaux:J}) : p; });
 }
 /** La ligne de saisie d'un reste. Pure. */
 function _sdcLigneReste(p){
@@ -36598,6 +36632,8 @@ function _sdcSeancesEnregistrees(cls){
   try{ return (typeof readAllSeancesForClass==='function') ? (readAllSeancesForClass(cls)||[]) : []; }catch(e){ return []; }
 }
 function _sdcMarquerReste(cls, p, etat, versSlotKey){
+  // V11.6.29 — un reste fusionné (même tâche dans les deux demi-groupes) marque aussi ses jumeaux
+  if(p && Array.isArray(p.jumeaux)) p.jumeaux.forEach(j=>{ try{ _sdcMarquerReste(cls, j, etat, versSlotKey); }catch(e){} });
   const se=_sdcSeancesEnregistrees(cls).find(x=>x && x.slotKey===p.srcSlot);
   if(!se) return false;
   if(!se.sdcRestes) se.sdcRestes={};
@@ -36633,10 +36669,21 @@ function _sdcRetirerReportHerite(cls, slotKey, fiId){
 /** Les cours annulés dont le prévu est à reprendre avant `avantSlotKey`. Pure.
  *  cours : [{slotKey, dateStr, annule, saved}] ; texteDe(sk) : texte du brouillon ;
  *  choixDe(sk) : dd.annuleRepris ; estFait(c) : séance renseignée ; grpDe : comme _sdcRestes. */
-function _sdcAnnulesAReprendre(cours, texteDe, choixDe, estFait, bascule, avantSlotKey, grpDe){
+function _sdcAnnulesAReprendre(cours, texteDe, choixDe, estFait, bascule, avantSlotKey, grpDe, evalPrevue){
   const out=[];
   const gOf=(sk)=>{ try{ return (typeof grpDe==='function' && grpDe(sk)) || ''; }catch(e){ return ''; } };
   const gCible=gOf(avantSlotKey);
+  // V11.6.29 — une ligne d'un cours annulé n'est plus proposée si elle figure déjà dans un cours SUIVANT
+  // (même demi-groupe ou classe entière) ; une évaluation (/Eval) non plus, dès qu'un cours suivant a une
+  // évaluation (ligne /Eval ou évaluation programmée : evalPrevue(sk)).
+  const nl=(t)=>String(t||'').replace(/\s+/g,' ').trim().toLowerCase();
+  const suivants=(c)=>(Array.isArray(cours)?cours:[]).filter(x=>x && !x.annule && x.slotKey && String(x.slotKey)>String(c.slotKey)
+    && (!avantSlotKey || String(x.slotKey)<String(avantSlotKey)) && (!gOf(x.slotKey) || !gOf(c.slotKey) || gOf(x.slotKey)===gOf(c.slotKey)));
+  const dejaRepris=(c, p)=>suivants(c).some(x=>{
+    const L=_sdcLignesPrenables((typeof texteDe==='function' && texteDe(x.slotKey)) || '');
+    if(L.some(q=>nl(q.ligne)===nl(p.ligne))) return true;
+    if(p.type==='eval'){ if(L.some(q=>q.type==='eval')) return true; try{ if(typeof evalPrevue==='function' && evalPrevue(x.slotKey)) return true; }catch(e){} }
+    return false; });
   (Array.isArray(cours)?cours:[]).forEach(c=>{
     if(!c || !c.annule || !c.slotKey) return;
     if(bascule && String(c.slotKey).slice(0,10)<bascule) return;
@@ -36650,6 +36697,7 @@ function _sdcAnnulesAReprendre(cours, texteDe, choixDe, estFait, bascule, avantS
     _sdcLignesPrenables((typeof texteDe==='function' && texteDe(c.slotKey)) || '').forEach((p,i)=>{
       const cle = parGroupe ? i+'@'+gCible : String(i);
       if(choix[String(i)] || choix[cle]) return;
+      if(dejaRepris(c, p)) return;
       lignes.push(Object.assign({}, p, {idx:i, cle, srcSlot:c.slotKey}));
     });
     if(lignes.length) out.push({srcSlot:c.slotKey, dateStr:c.dateStr||String(c.slotKey).slice(0,10), lignes});
@@ -36695,7 +36743,8 @@ function _sdcZoneRestes(parent, cls, slotKey, prog, lectureSeule, ajouter){
   const annules=_sdcAnnulesAReprendre(_sdcCoursDeClasse(cls), (sk)=>_sdcTexteInitial(cls, sk),
     (sk)=>(_sdcDraft(cls, sk)||{}).annuleRepris,
     (c)=>(typeof _seanceRenseignee==='function') ? _seanceRenseignee(c.saved) : !!c.saved,
-    S.planningBascule, slotKey, _sdcGrpResolveur(cls));
+    S.planningBascule, slotKey, _sdcGrpResolveur(cls),
+    (sk)=>{ const e=(S.edtProgMapping||{})[_sdcMapKey(sk, cls)]; return !!(e && (e.freeItems||[]).some(f=>f && f.type==='eval')); });
   const herites=_sdcReportsHerites(cls, slotKey);
   let nTaf=0;
   try{ nTaf=(typeof getTafVerifsForTargetSlot==='function') ? (getTafVerifsForTargetSlot(slotKey, cls)||[]).length : 0; }catch(e){}
@@ -36704,6 +36753,21 @@ function _sdcZoneRestes(parent, cls, slotKey, prog, lectureSeule, ajouter){
   const hd=_sdcEl('div','sdc-restes-h'); zone.appendChild(hd);
   hd.appendChild(_sdcEl('div','sdc-h','À reprendre'));
   if(nTot) hd.appendChild(_sdcEl('span','sdc-restes-n', nTot+' élément'+(nTot>1?'s':'')));
+  // V11.6.29 — ménage : ignorer d'un coup tout ce qui vient de cours antérieurs à une date
+  if(nTot && !lectureSeule){
+    const mb=_sdcEl('button','sdc-restes-menage','🧹 Ménage…'); mb.type='button'; mb.title='Ignorer tout ce qui vient de cours antérieurs à une date';
+    const mz=_sdcEl('div','sdc-restes-mz'); mz.style.display='none';
+    const di=_sdcEl('input'); di.type='date'; di.setAttribute('aria-label','Date limite');
+    try{ const d=new Date(String(slotKey).slice(0,10)+'T12:00:00'); d.setDate(d.getDate()-21); di.value=d.toISOString().slice(0,10); }catch(e){}
+    const go=_sdcEl('button','sdc-restes-go','Ignorer ce qui est antérieur'); go.type='button';
+    go.onclick=()=>{ const lim=di.value; if(!/^\d{4}-\d{2}-\d{2}$/.test(lim)) return;
+      restes.filter(p=>String(p.srcSlot).slice(0,10)<lim).forEach(p=>_sdcMarquerReste(cls, p, 'ignore', slotKey));
+      annules.filter(gr=>String(gr.srcSlot).slice(0,10)<lim).forEach(gr=>gr.lignes.forEach(p=>_sdcMarquerAnnule(cls, gr.srcSlot, p.cle, 'ignore', slotKey)));
+      _sdcRendre(); };
+    mz.appendChild(_sdcEl('span',null,'Ignorer ce qui vient de cours antérieurs au ')); mz.appendChild(di); mz.appendChild(go);
+    mb.onclick=()=>{ mz.style.display = mz.style.display==='none' ? 'flex' : 'none'; };
+    hd.appendChild(mb); zone.appendChild(mz);
+  }
   const dateCourte=(sk)=>{ try{ return new Date(String(sk).slice(0,10)+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}); }catch(e){ return String(sk).slice(0,10); } };
   const bouton=(cl, txt, titre, onclick)=>{ const b=_sdcEl('button', cl, txt); b.type='button'; b.title=titre; b.setAttribute('aria-label', titre); b.disabled=lectureSeule; b.onclick=onclick; return b; };
   const bloc=(type, titre, libTout, onTout, onToutIgnorer)=>{
