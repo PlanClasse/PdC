@@ -4900,7 +4900,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.26';
+const APP_VERSION = 'v11.6.27';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -49872,6 +49872,31 @@ function _s2HauteurTuile(name){
   if(typeof tafMode!=='undefined' && tafMode && typeof _tafPillList==='function' && _tafPillList()) h+=TAF_STRIP_H;
   return h;
 }
+/** V11.6.27 — Décalages verticaux quand des tuiles grandissent (statuts). Pure.
+    Le plan est découpé en ZONES verticales (éléments dont les intervalles en x se recouvrent ou sont
+    à moins de 24 px : bloc de gauche, allée, bloc de droite…). Dans une zone, tout élément situé sous le
+    bas d'une tuile agrandie descend de l'agrandissement (le plus grand de la rangée). Un élément qui
+    enjambe la rangée (cadre d'îlot, table verticale) s'allonge.
+    Tuiles COLLÉES côte à côte sur la même rangée (îlots jointifs) : elles prennent la hauteur de la plus
+    grande, pour ne pas laisser de trou dans l'îlot ; des tuiles séparées gardent leur hauteur.
+    plus = {idx: px en plus}. Renvoie {dec(x, y), total, haut:{idx: px en plus à afficher}}. */
+function _s2Decalages(P, plus){
+  const bx=[]; const add=(x,w)=>{ if(isFinite(x) && isFinite(w)) bx.push([x, x+w]); };
+  (P.places||[]).forEach(p=>add(p.x,p.w)); (P.tables||[]).forEach(t=>add(t.x,t.w)); (P.cadres||[]).forEach(f=>add(f.x,f.w));
+  bx.sort((a,b)=>a[0]-b[0]);
+  const zones=[]; bx.forEach(b=>{ const z=zones[zones.length-1]; if(z && b[0]<=z[1]+24) z[1]=Math.max(z[1], b[1]); else zones.push([b[0], b[1]]); });
+  const zoneDe=(x)=>zones.findIndex(z=>x>=z[0]-0.5 && x<=z[1]+0.5);
+  const bas=zones.map(()=>({}));
+  (P.places||[]).forEach(p=>{ const v=(plus||{})[p.idx]||0; if(!(v>0)) return; const z=zoneDe(p.x); if(z<0) return; const b=p.y+p.h; bas[z][b]=Math.max(bas[z][b]||0, v); });
+  const dec=(x, y)=>{ const z=zoneDe(x); if(z<0) return 0; let d=0; Object.keys(bas[z]).forEach(b=>{ if(Number(b)<=y+0.5) d+=bas[z][b]; }); return d; };
+  const total=bas.reduce((m,o)=>Math.max(m, Object.keys(o).reduce((a,k)=>a+o[k],0)), 0);
+  const haut={}; Object.keys(plus||{}).forEach(k=>{ if(plus[k]>0) haut[k]=plus[k]; });
+  const rang={}; (P.places||[]).forEach(p=>{ const k=zoneDe(p.x)+'|'+(p.y+p.h); (rang[k]=rang[k]||[]).push(p); });
+  Object.keys(rang).forEach(k=>{ const L=rang[k].slice().sort((a,b)=>a.x-b.x); let ch=[];
+    const fin=()=>{ const m=Math.max(0, ...ch.map(q=>haut[q.idx]||0)); if(m && ch.length>1) ch.forEach(q=>{ haut[q.idx]=m; }); ch=[]; };
+    L.forEach(q=>{ const d=ch[ch.length-1]; if(d && q.x>d.x+d.w+2) fin(); ch.push(q); }); fin(); });
+  return {dec, total, haut};
+}
 /** V11.6.24 — Réglages de la salle (îlots, reprise de l'ancienne salle, tables) repliés derrière « ⚙ ». */
 let _s2MenuOuvert=false;
 function _s2FermerMenu(){
@@ -49914,26 +49939,30 @@ function renderSalle2(area){
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
     tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
   coin.appendChild(bar); area.appendChild(coin);   // V11.6.24 — plus de barre au-dessus du plan
+  // V11.6.27 — tuiles agrandies par des statuts : ce qui est dessous (dans la même zone) descend
+  const plus={}; P.places.forEach(p=>{ const nm=seats[p.idx]; if(nm){ const v=Math.max(0, seatHeight(nm)-_s2HauteurTuile(nm)); if(v) plus[p.idx]=v; } });
+  const D=_s2Decalages(P, plus), dy=(x,y)=>D.dec(x,y);
   const wrap=document.createElement('div'); wrap.className='s2-plan';
-  wrap.style.cssText='position:relative;width:'+P.w+'px;height:'+P.h+'px;flex-shrink:0';
+  wrap.style.cssText='position:relative;width:'+P.w+'px;height:'+(P.h+D.total)+'px;flex-shrink:0';
   (P.tables||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-table';   // V11.6.14
-    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+t.y+'px;width:'+t.w+'px;height:'+t.h+'px;background:#D6B98C;border:1.5px solid #9A7444;border-radius:4px';
+    const ty=t.y+dy(t.x,t.y), th=t.h+dy(t.x,t.y+t.h)-dy(t.x,t.y);
+    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+ty+'px;width:'+t.w+'px;height:'+th+'px;background:#D6B98C;border:1.5px solid #9A7444;border-radius:4px';
     if(t.ecran){ const e=document.createElement('div'); e.style.cssText='position:absolute;top:18%;bottom:18%;width:12px;'+(t.ecran==='g' ? 'left:4px' : 'right:4px')+';background:#6B7280;border-radius:2px'; e.title='Ordinateur'; d.appendChild(e); }
     wrap.appendChild(d); });
   (P.tags||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-tag';
-    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+t.y+'px;font-size:12px;font-weight:900;color:'+t.c+';background:#fff;border:1.5px solid '+t.c+';border-radius:6px;padding:0 5px;line-height:18px'; d.textContent=t.lbl; wrap.appendChild(d); });
+    d.style.cssText='position:absolute;left:'+t.x+'px;top:'+(t.y+dy(t.x,t.y))+'px;font-size:12px;font-weight:900;color:'+t.c+';background:#fff;border:1.5px solid '+t.c+';border-radius:6px;padding:0 5px;line-height:18px'; d.textContent=t.lbl; wrap.appendChild(d); });
   P.cadres.forEach(f=>{
     const fr=document.createElement('div'); fr.className='ilot-frame';
-    fr.style.cssText='top:'+f.y+'px;left:'+f.x+'px;width:'+f.w+'px;height:'+f.h+'px;background:'+f.bg+';border-color:'+f.bd;
+    fr.style.cssText='top:'+(f.y+dy(f.x,f.y))+'px;left:'+f.x+'px;width:'+f.w+'px;height:'+(f.h+dy(f.x,f.y+f.h)-dy(f.x,f.y))+'px;background:'+f.bg+';border-color:'+f.bd;
     wrap.appendChild(fr);
     const tg=document.createElement('div'); tg.className='ilot-tag';
-    tg.style.cssText='top:'+f.ly+'px;left:'+f.lx+'px;'+(f.ls||''); tg.textContent=f.lbl; wrap.appendChild(tg);
+    tg.style.cssText='top:'+(f.ly+dy(f.x,f.ly))+'px;left:'+f.lx+'px;'+(f.ls||''); tg.textContent=f.lbl; wrap.appendChild(tg);
   });
   P.places.forEach(p=>{
     const name=seats[p.idx]||null;
     const s=makeSeat(p.idx, name, p.volante ? 'floating' : '');
-    const _hPlus=name ? Math.max(0, seatHeight(name)-_s2HauteurTuile(name)) : 0;   // V11.6.25 — statuts : cette tuile seulement
-    s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+p.y+'px;left:'+p.x+'px;'+(_hPlus ? 'z-index:3;' : '');
+    const _hPlus=D.haut[p.idx]||0;   // V11.6.25 — statuts : cette tuile seulement ; V11.6.27 — celles du dessous descendent, voisines collées alignées
+    s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+(p.y+dy(p.x,p.y))+'px;left:'+p.x+'px;';
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
     _applyGenderColor(s, name);
     if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
