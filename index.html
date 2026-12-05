@@ -4904,7 +4904,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.31';
+const APP_VERSION = 'v11.6.32';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -65599,8 +65599,9 @@ function _prnNomPronote(e){ return (String(e.nom||'').trim()+' '+String(e.prenom
 function _prnEleves(cls){ return ((S.cl[cls]||{}).students||[]).map(u=>_prnEleveDe(u, (S.studentData||{})[u]||{})); }
 /** V11.5.57 — TOUS les noms et TOUS les prénoms (l'import les découpe aux espaces : noms:['DE','LA','FONTAINE']). Pure. */
 function _prnEleveDe(u, sd){ const j=(a)=>(Array.isArray(a) ? a : [a]).map(x=>String(x||'').trim()).filter(Boolean).join(' '); return {uid:u, nom:j(sd.noms).toUpperCase(), prenom:j(sd.prenoms)}; }
-function openExportPronote(cls, evId){
-  const E=_evlDe(cls).filter(e=>e.mode!=='crit'); _prn={evId:evId && E.some(e=>e.id===evId) ? evId : ((E[0]||{}).id||''), cls, choix:{}};
+function openExportPronote(cls, evId, src){
+  // V11.6.32 — src = {ev:{id, titre, bareme, date, …}, notes:{uid:valeur}} : une note qui n'est pas une évaluation (moyenne du cahier)
+  const E=src ? [src.ev] : _evlDe(cls).filter(e=>e.mode!=='crit'); _prn={evId:src ? src.ev.id : (evId && E.some(e=>e.id===evId) ? evId : ((E[0]||{}).id||'')), cls, choix:{}, src:src||null};
   const mem=((S.pronoteListes||{})[cls])||null; _prn.liste=mem ? mem.noms.slice() : null; _prn.date=mem ? mem.date : '';
   let ov=document.getElementById('prn-modal'); if(ov) ov.remove();
   ov=_evlEl('div','position:fixed;inset:0;z-index:490;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='prn-modal';
@@ -65621,7 +65622,7 @@ function _prnRendre(){
   hd.appendChild(_evlEl('span','font-family:Georgia,serif;font-size:20px;flex:1','⬇ Export Pronote · '+String(cls).toUpperCase()));
   hd.appendChild(_evlBtn('✕','', ()=>ov.remove(), 'Fermer'));
   const corps=_evlEl('div','overflow:auto;padding:12px 16px;flex:1'); box.appendChild(corps);
-  const E=_evlDe(cls).filter(e=>e.mode!=='crit');
+  const E=_prn.src ? [_prn.src.ev] : _evlDe(cls).filter(e=>e.mode!=='crit');
   if(!E.length){ corps.appendChild(_evlEl('div','color:var(--tx3)','Aucune évaluation notée pour cette classe (les évaluations « critères seuls » n’ont pas de note).')); return; }
   corps.appendChild(_evlLab('1 · Évaluation'));
   const se=_evlEl('select','font:inherit;padding:6px 8px;border:1.5px solid var(--brd);border-radius:8px;background:var(--sur2);color:var(--tx);min-height:32px;max-width:100%');
@@ -65638,7 +65639,7 @@ function _prnRendre(){
   lr.appendChild(_evlEl('span','font-size:12px;color:var(--tx3)', _prn.liste ? _prn.liste.length+' élèves · liste du '+String(_prn.date||'').split('-').reverse().join('/') : 'Sans liste : ordre alphabétique de l’appli (Pronote attend l’ordre de SA liste).'));
   if(_prn.liste) lr.appendChild(_evlBtn('✕ Ne plus l’utiliser','font-size:11.5px', ()=>{ if(S.pronoteListes) delete S.pronoteListes[cls]; try{ saveS(); }catch(e){} _prn.liste=null; _prn.date=''; _prn.voirListe=false; _prnRendre(); }, 'Revenir aux noms de l’appli'));
   if(_prn.liste || _prn.voirListe) corps.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx3);margin-top:4px','Pronote › Notes › la classe › « Copier la liste (format CSV) » → coller dans Excel → Enregistrer sous « CSV UTF-8 (délimité par des points-virgules) ».'));
-  const g=_evlGrille(ev.grilleId), C=_evlCible(ev), eleves=_prnEleves(cls), noteDe=(u)=>{ if(!u || C.eleves.indexOf(u)<0) return null; const r=_evlResultat(ev, g, u, ev.parGroupe ? _evlGroupeDe(C,u) : ''); return _prnValeur(r); };
+  const src=_prn.src, g=src ? null : _evlGrille(ev.grilleId), C=src ? {eleves:[]} : _evlCible(ev), eleves=_prnEleves(cls), noteDe=src ? (u)=>{ const v=(src.notes||{})[u]; return v==null ? null : v; } : (u)=>{ if(!u || C.eleves.indexOf(u)<0) return null; const r=_evlResultat(ev, g, u, ev.parGroupe ? _evlGroupeDe(C,u) : ''); return _prnValeur(r); };
   const mem=((S.pronoteListes||{})[cls]||{}).apparie||{};
   let lignes;
   if(_prn.liste){ const A=_prnApparier(_prn.liste, eleves, Object.assign({}, mem, _prn.choix)); lignes=A.map(a=>({nom:a.nom, uid:a.uid, etat:a.etat, note:noteDe(a.uid)})); }
@@ -77260,6 +77261,7 @@ if(window._migrationsEchouees && window._migrationsEchouees.length){
 // objet après la bascule (tâches proposées dans « Saisir mes cours »). Idempotent.
 try{ window._ajustPurges=_purgerAjustementsApresBascule(); }catch(e){ console.warn('[sdc] ajustements', e); }
 try{ window._ancienMoteurPurge=_purgerAncienMoteur(); }catch(e){ console.warn('[sdc] ancien moteur', e); }   // V11.6.30
+try{ if(_cahMigrerOrdre()) saveS(); }catch(e){ console.warn('[cahiers] bon ordre', e); }   // V11.6.32
 try{
   const _rl=_sdcRecupererLignes();
   window._sdcRecupRapport=_rl;
@@ -77559,7 +77561,12 @@ const TIRAGE_NIVEAUX=[
   {id:'AB', label:'Assez bien',  court:'AB', col:'#86EFAC', fg:'#166534', sh:'inset 0 0 0 1.5px #16A34A'},
   {id:'PF', label:'Parfait',     court:'✓',  col:'#15803D', fg:'#fff',    sh:''},
 ];
-const TIRAGE_CAHIER_CRIT_DEF=['Soigné','Complet','Feuilles collées','Sans dessin'];
+const TIRAGE_CAHIER_CRIT_DEF=['Soigné','Complet','Feuilles collées','Sans dessin','Bon ordre'];
+/** V11.6.32 — « Bon ordre » : Parfait par défaut pour un cahier ramassé (affiché coché ; posé à l'enregistrement pour
+ *  chaque élève dont au moins un autre critère est saisi, s'il n'a pas été changé). */
+const CAH_CRIT_ORDRE='Bon ordre';
+/** V11.6.32 — Points des niveaux pour la moyenne du cahier (sur 5). */
+const CAH_POINTS={PF:5, AB:4, P:2, I:1};
 
 /** Types d'origine + types personnels, avec leur mode de saisie. Pure sur S. */
 function _tirageCats(){
@@ -77915,6 +77922,33 @@ function openFichesACompleter(note){
 const CAH_MAJ_TXT='à mettre à jour et à représenter';
 const CAH_NIV_LBL={'Insuffisant':'I','Partiel':'P','Assez bien':'AB','Parfait':'PF'};
 const CAH_SEUIL_OUBLIS=3;
+/** V11.6.32 — Moyenne du cahier sur 5 (Parfait 5, Assez bien 4, Partiel 2, Insuffisant 1) : tous les critères de toutes
+ *  les vérifications de la période (oublis exclus). null si rien n'a été évalué. Pure. Propre au suivi des cahiers :
+ *  n'entre ni dans les évaluations ni dans les moyennes de l'appli ; sert à l'affichage et à l'export Pronote. */
+function _cahMoyenne(hist, du, au){
+  let t=0, n=0;
+  (Array.isArray(hist)?hist:[]).forEach(r=>{ if(!r || r.oubli) return; if(du && r.date<du) return; if(au && r.date>au) return;
+    Object.values(r.crit||{}).forEach(v=>{ const p=CAH_POINTS[v]; if(p){ t+=p; n++; } }); });
+  return n ? Math.round(t/n*10)/10 : null;
+}
+/** V11.6.32 — « Bon ordre » à Parfait pour les élèves vérifiés qui n'ont rien sur ce critère. Modifie la fiche. */
+function _cahOrdreParDefaut(f, crits){
+  if(!f || f.saisie!=='cahier' || (crits||[]).indexOf(CAH_CRIT_ORDRE)<0) return 0;
+  const E=f.etat||{}, niv=E.niv||(E.niv={}), ou=E.oubli||{}; let n=0;
+  (f.eleves||[]).forEach(s=>{ if(!s || ou[s.uid]) return; const m=niv[s.uid]||{};
+    if(m[CAH_CRIT_ORDRE]) return; if(!Object.keys(m).some(k=>k!==CAH_CRIT_ORDRE && m[k])) return;
+    m[CAH_CRIT_ORDRE]='PF'; niv[s.uid]=m; n++; });
+  return n;
+}
+/** V11.6.32 — Ajoute « Bon ordre » une fois à une liste de critères déjà enregistrée. */
+function _cahMigrerOrdre(){
+  const O='Bon ordre';   // littéral : appelée au chargement, avant l'initialisation de CAH_CRIT_ORDRE
+  if(!S.reglages) S.reglages={};
+  if(S.reglages.cahOrdreAjoute) return false;
+  if(Array.isArray(S.tirageCahierCrit) && S.tirageCahierCrit.length && S.tirageCahierCrit.indexOf(O)<0) S.tirageCahierCrit.push(O);
+  S.reglages.cahOrdreAjoute=1;
+  return true;
+}
 const CAH_RE_TETE=/^Cahier(?: :|\s+vérifié)/;
 let _cah={cls:'', per:'', tri:'prio', filtre:'', sel:{}};
 
@@ -78198,13 +78232,13 @@ function _cahRendreClasse(corps, D){
   const bande=_tasEl('div','display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px');
   const st=_tasEl('div','flex:1 1 440px;background:var(--sur);border:1px solid var(--brd);border-radius:9px;padding:12px 16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap');   // V11.6.31 — 520 → 440 px : place pour « Ramasser · Tout »
   const chiffre=(l, v, c)=>{ const d=_tasEl('div',''); d.appendChild(_tasEl('div','font-size:11.5px;color:var(--tx2);font-weight:700', l)); d.appendChild(_tasEl('div','font-size:22px;font-weight:800;'+(c?'color:'+c:''), v)); return d; };
-  st.appendChild(chiffre('Vérifiés', vus+' / '+E.length)); { const ba=_cahBarre(E.length ? vus*100/E.length : 0); ba.style.flex='1 1 90px'; ba.style.maxWidth='220px'; st.appendChild(ba); }
+  st.appendChild(chiffre('Vérifiés', vus+' / '+E.length)); st.appendChild(_cahBarre(E.length ? vus*100/E.length : 0));   // V11.6.32 — toute la place disponible, comme avant
   st.appendChild(chiffre('Jamais', String(jam), '#B45309')); st.appendChild(chiffre('À représenter', String(maj), '#5B21B6')); st.appendChild(chiffre('Oublis', String(oub)));
   bande.appendChild(st);
   const ac=_tasEl('div','background:var(--sur);border:1px solid var(--brd);border-radius:9px;padding:12px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap');
   // V11.6.31 — « Ramasser » puis trois boutons : 5 prio · Sélection · Tout
   ac.appendChild(_tasEl('span','font-size:13px;font-weight:800;color:var(--tx);margin-right:2px','Ramasser'));
-  const bR=_tasEl('button','font:inherit;font-size:13px;font-weight:800;padding:9px 15px;border:none;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer',TIRAGE_SAISIE_MAX+' prio'); bR.type='button'; bR.id='cah-ramasser';
+  const bR=_tasEl('button','font:inherit;font-size:13px;font-weight:800;padding:9px 15px;border:none;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer',TIRAGE_SAISIE_MAX+' prioritaires'); bR.type='button'; bR.id='cah-ramasser';
   bR.title='Ouvre la fiche de vérification pour les élèves en tête de la priorité (statut OC ou absent dans le cours ouvert : écartés)';
   bR.onclick=()=>_cahRamasser(cls, D); ac.appendChild(bR);
   const nSel=Object.keys(_cah.sel).filter(u=>_cah.sel[u]).length;
@@ -78219,7 +78253,17 @@ function _cahRendreClasse(corps, D){
   bT.onclick=()=>_cahCreerFiche(cls, tous, true); ac.appendChild(bT);
   const nf=_cahFichesCls(cls).length;
   if(nf){ const bF=_tasEl('button','font:inherit;font-size:13px;font-weight:700;padding:8px 14px;border:1.5px solid #D97706;color:#92400E;border-radius:8px;background:var(--sur);cursor:pointer', nf+' fiche'+(nf>1?'s':'')+' en attente'); bF.type='button'; bF.onclick=()=>openFichesACompleter(); ac.appendChild(bF); }
-  bande.appendChild(ac); corps.appendChild(bande);
+  bande.appendChild(ac);
+  // V11.6.32 — Export Pronote de la moyenne du cahier (/5) des élèves vérifiés sur la période
+  { const notes={}; E.forEach(e=>{ const m=_cahMoyenne(e.hist, D.du, D.au); if(m!=null) notes[e.uid]=m; });
+    const nN=Object.keys(notes).length;
+    const ex=_tasEl('div','background:var(--sur);border:1px solid var(--brd);border-radius:9px;padding:12px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap');
+    const bP=_tasEl('button','font:inherit;font-size:13px;font-weight:800;padding:8px 14px;border:2px solid #111418;border-radius:8px;background:var(--sur);color:#111418;cursor:pointer','⬇ Export Pronote'); bP.type='button'; bP.id='cah-pronote';
+    bP.title='Fichier d’import des notes pour Pronote : la moyenne du cahier sur 5 de chaque élève vérifié sur la période ('+nN+')';
+    bP.disabled=!nN; bP.style.opacity=nN?'1':'.6';
+    bP.onclick=()=>openExportPronote(cls, '', {ev:{id:'cahier', titre:'Cahier', type:'eval', mode:'note', bareme:5, date:_appToday(), cls}, notes});
+    ex.appendChild(bP); bande.appendChild(ex); }
+  corps.appendChild(bande);
 
   const lg=_tasEl('div','display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--tx2);margin-bottom:8px');
   lg.appendChild(_tasEl('span','font-weight:700;color:var(--tx)','Légende'));
@@ -78240,11 +78284,13 @@ function _cahRendreClasse(corps, D){
   if(_cah.filtre==='maj') L=L.filter(e=>e.maj);
 
   const crits=D.crits;
-  const cols='34px 190px 190px repeat('+crits.length+',96px) 70px minmax(220px,1fr)';
-  const mw=34+190+190+crits.length*96+70+220+60;
+  const cols='34px 190px 64px 190px repeat('+crits.length+',96px) 70px minmax(220px,1fr)';   // V11.6.32 — + Moy. /5
+  const mw=34+190+64+190+crits.length*96+70+220+66;
   const tb=_tasEl('div','background:var(--sur);border:1px solid var(--brd);border-radius:9px;overflow-x:auto'); tb.id='cah-table'; corps.appendChild(tb);
   const th=_tasEl('div','display:grid;grid-template-columns:'+cols+';gap:6px;padding:9px 14px;background:var(--sur2);font-size:11px;font-weight:800;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em;align-items:end;min-width:'+mw+'px');
-  th.appendChild(_tasEl('div','')); th.appendChild(_tasEl('div','','Élève')); th.appendChild(_tasEl('div','','Dernière vérif.'));
+  th.appendChild(_tasEl('div','')); th.appendChild(_tasEl('div','','Élève'));
+  { const h=_tasEl('div','text-align:center','Moy. /5'); h.title='Moyenne des critères sur la période : Parfait 5, Assez bien 4, Partiel 2, Insuffisant 1 (propre aux cahiers, hors évaluations)'; th.appendChild(h); }
+  th.appendChild(_tasEl('div','','Dernière vérif.'));
   crits.forEach(c=>th.appendChild(_tasEl('div','text-align:center', c))); th.appendChild(_tasEl('div','text-align:center','Vérifs')); th.appendChild(_tasEl('div','','Oublis de cahier (OC)'));
   tb.appendChild(th);
   if(!L.length) tb.appendChild(_tasEl('div','padding:16px;color:var(--tx3);font-size:13px;text-align:center', _cah.filtre==='maj' ? 'Aucun cahier à représenter.' : 'Aucun élève.'));
@@ -78255,6 +78301,8 @@ function _cahRendreClasse(corps, D){
     cb.onchange=()=>{ if(cb.checked) _cah.sel[e.uid]=true; else delete _cah.sel[e.uid]; _cahRendre(); }; cbw.appendChild(cb); r.appendChild(cbw);
     const nm=_tasEl('button','font:inherit;font-size:13px;font-weight:700;text-align:left;border:none;background:none;padding:0;color:var(--tx);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', e.nom); nm.type='button'; nm.title='Historique du cahier';
     nm.onclick=()=>_cahFicheEleve(cls, e.uid); r.appendChild(nm);
+    { const m=_cahMoyenne(e.hist, D.du, D.au); const coul=m==null ? 'var(--tx3)' : (m>=4.5 ? '#15803D' : m>=3.5 ? '#166534' : m>=2 ? '#A16207' : '#DC2626');
+      const mc=_tasEl('div','text-align:center;font-weight:800;color:'+coul, m==null ? '—' : String(m).replace('.',',')); mc.className='cah-moy'; r.appendChild(mc); }
     const dv=_tasEl('div','display:flex;align-items:center;gap:6px;flex-wrap:wrap');
     if(e.jamais) dv.appendChild(_tasEl('span','padding:2px 8px;border-radius:10px;background:#FEF3C7;color:#78350F;font-size:11.5px;font-weight:800','Jamais vérifié'));
     else dv.appendChild(_tasEl('span','color:var(--tx2)', _cahJour(e.der.date)));
@@ -78489,8 +78537,11 @@ function _tirageRenderSaisie(box, fiche, hooks){
       const griser=(uid)=>cols[uid].forEach(x=>{ x.style.opacity=E.oubli[uid]?'.3':'1'; x.style.pointerEvents=E.oubli[uid]?'none':''; });
       els.forEach(s=>{
         grid.appendChild(_tasEl('div',rc+';font-size:12px;font-weight:700;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap', s.name));
-        crits.forEach(nom=>{ const c=_tasEl('div',rc+';justify-content:center'); const seg=_tasSegNiveaux(true, v=>setNiv(s.uid, nom, v));
-          seg.set((E.niv[s.uid]||{})[nom]||''); c.appendChild(seg.el); grid.appendChild(c);
+        crits.forEach(nom=>{ const c=_tasEl('div',rc+';justify-content:center');
+          // V11.6.32 — « Bon ordre » : Parfait affiché par défaut (posé à l'enregistrement) ; un clic sur ce Parfait le fixe
+          const ordre=cahier && nom===CAH_CRIT_ORDRE;
+          const seg=_tasSegNiveaux(true, v=>{ if(ordre && !v && !(E.niv[s.uid]||{})[nom]){ v='PF'; seg.set('PF'); } setNiv(s.uid, nom, v); });
+          seg.set((E.niv[s.uid]||{})[nom] || (ordre && !E.oubli[s.uid] ? 'PF' : '')); c.appendChild(seg.el); grid.appendChild(c);
           cells.push({uid:s.uid, nom, seg}); cols[s.uid].push(c); });
         { const ck=_tasEl('div',rc+';justify-content:center'); ck.appendChild(okBtn(s.uid, cells)); grid.appendChild(ck); cols[s.uid].push(ck); }
         const co=_tasEl('div',rc+';justify-content:center');
@@ -78518,8 +78569,10 @@ function _tirageRenderSaisie(box, fiche, hooks){
     const griser=(uid)=>cols[uid].forEach(x=>{ x.style.opacity=E.oubli[uid]?'.3':'1'; x.style.pointerEvents=E.oubli[uid]?'none':''; });
     crits.forEach(nom=>{
       grid.appendChild(_tasEl('div',rowLbl,nom));
-      els.forEach(s=>{ const c=_tasEl('div',cellCss); const seg=_tasSegNiveaux(true, v=>setNiv(s.uid, nom, v));
-        seg.set((E.niv[s.uid]||{})[nom]||''); c.appendChild(seg.el); grid.appendChild(c);
+      els.forEach(s=>{ const c=_tasEl('div',cellCss);
+        const ordre=cahier && nom===CAH_CRIT_ORDRE;   // V11.6.32 — même règle que la grille élèves en lignes
+        const seg=_tasSegNiveaux(true, v=>{ if(ordre && !v && !(E.niv[s.uid]||{})[nom]){ v='PF'; seg.set('PF'); } setNiv(s.uid, nom, v); });
+        seg.set((E.niv[s.uid]||{})[nom] || (ordre && !E.oubli[s.uid] ? 'PF' : '')); c.appendChild(seg.el); grid.appendChild(c);
         cells.push({uid:s.uid, nom, seg}); cols[s.uid].push(c); });
     });
     grid.appendChild(_tasEl('div',rowLbl,''));
@@ -78561,6 +78614,7 @@ function _tirageRenderSaisie(box, fiche, hooks){
     if(hooks.onFin) hooks.onFin(null);
   };
   ok.onclick=()=>{
+    if(cahier){ try{ _cahOrdreParDefaut(fiche, _tirageCahierCrit()); }catch(e){} }   // V11.6.32
     const entries=_tirageTextesFiche(fiche, _tirageCahierCrit());
     if(!entries.length){ msg.style.color='#DC2626'; msg.textContent='Rien à enregistrer.'; return; }
     const r=_tirageEnregistrerObs(entries, fiche, hooks.scope);
