@@ -4904,7 +4904,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.34';
+const APP_VERSION = 'v11.6.35';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -6603,6 +6603,8 @@ function loadS(){
         });
         parsed.evalVerifs = _newVer;
       }
+      // V11.6.35 — évaluations tapées rattachées à tort à la finale (« /Eval CH1 Intermédiaire »).
+      try{ if(typeof _sdcReparerEvalsFinales==='function') _sdcReparerEvalsFinales(parsed); }catch(err){ console.warn('Réparation évaluations :', err); }
       // Migration: remove demo students (pattern "Xe_élvNN") from all classes
       LEVELS.forEach(lv=>{
         for(let i=1;i<=N_SUB;i++){
@@ -33979,7 +33981,9 @@ function _cdtEvalsFaites(slotKey, cls, detail){   // V11.6.34 — detail : [{tit
       if(!fait) return;
       const seq=prog.find(q=>q && q.id===fi.seqId);
       const ref=(seq && Array.isArray(seq.evals) && fi.evalId) ? seq.evals.find(x=>x && x.id===fi.evalId) : null;
-      const t=String((ref && (ref.titre || ref.contenu)) || (seq && seq.evalContenu) || fi.label || 'Évaluation').replace(/\s*\(\d+\s*mn\)\s*$/i,'').trim();
+      // V11.6.35 — évaluation tapée dans « Saisir mes cours » : son titre tapé (sauf « Évaluation » seul).
+      const _tape=(fi.sdc && !/^(?:[ée]val(?:uation)?s?)?$/i.test(String(fi.label||'').trim())) ? String(fi.label).trim() : '';
+      const t=String(_tape || (ref && (ref.titre || ref.contenu)) || (seq && seq.evalContenu) || fi.label || 'Évaluation').replace(/\s*\(\d+\s*mn\)\s*$/i,'').trim();
       const k=t.toLowerCase();
       if(!t || vus[k]) return;
       vus[k]=1; out.push(detail ? {titre:t, seqId:String(fi.seqId||''), seanBloc:String(fi.seanBloc||'')} : t);
@@ -34270,7 +34274,9 @@ function _sdcClasserLigne(raw){
       const sm=rest.match(/^(\d+)?\s*[:\-–]?\s*(.*)$/);
       return {type:'sean', num:(sm&&sm[1])||'', label:((sm&&sm[2])||'').trim()};
     }
-    if(/^eval/.test(cmd)){ const d=dur(rest.replace(/^inter(?:m[ée]diaire)?\s*[:\-–]?\s*/i,'')); return {type:'eval', label:d.label, duree:d.duree}; }
+    if(/^eval/.test(cmd)){ const d=dur(rest.replace(/^inter(?:m[ée]diaire)?\s*[:\-–]?\s*/i,'')); const o={type:'eval', label:d.label, duree:d.duree};
+      if(/^evalinter/.test(cmd) || /^inter(?:m[ée]diaire)?\b/i.test(rest)) o.inter=true;   // V11.6.35
+      return o; }
     if(/^doc/.test(cmd))  return {type:'doc', label:rest};
     if(/^res/.test(cmd))  return {type:'res', label:rest};
     if(cmd==='taf' || /^travail/.test(cmd)) return {type:'taf', label:rest};
@@ -34344,7 +34350,12 @@ function _sdcInterpreter(text, prog){
           it.seqNum=_sdcSeqNum(prog[sean.seqIdx], sean.seqIdx); it.seanNum=sean.seanIdx+1;
         }
       }
-      if(it.type==='eval' && seqIdx>=0) it.seqId=prog[seqIdx].id;
+      if(it.type==='eval' && seqIdx>=0){
+        it.seqId=prog[seqIdx].id;
+        // V11.6.35 — l'évaluation du chapitre que désigne le texte (intermédiaire ou finale).
+        const _ev=(typeof _sdcEvalDuLibelle==='function') ? _sdcEvalDuLibelle(prog[seqIdx], it.label, it.inter) : '';
+        if(_ev) it.evalId=_ev;
+      }
     }
     items.push(it);
   });
@@ -34483,6 +34494,7 @@ function _sdcConstruireEntree(r, base, idBase){
     const fi={id, label:it.type==='eval'?(it.label||'Évaluation'):it.label, type:TYPE[it.type]||'modeOp',
               icon:ICON[it.type]||'📝', duree:it.duree||0, sdc:true, suiviSynthese:it.type==='eval'};
     if(it.type==='eval' && it.seqId) fi.seqId=it.seqId;
+    if(it.type==='eval' && it.seqId && it.evalId) fi.evalId=it.evalId;   // V11.6.35
     if(it.seanBloc){ fi.seqBloc=it.seqBloc; fi.seanBloc=it.seanBloc; }   // V11.4.26
     free.push(fi);
     lignes.push({src:'cours', kind:it.type, fiId:id});
@@ -34929,6 +34941,64 @@ function _sdcSeqHorsSeanceFi(entry, texte, prog){
     if(k>=0 && prog[k] && prog[k].id) out[f.id]=String(prog[k].id);
   });
   return out;
+}
+/** V11.6.35 — Évaluation de la bibliothèque (id dans seq.evals) que désigne une ligne
+ *  « /Eval … » tapée sous ce chapitre : titre proche d'une évaluation → elle ; « inter… »,
+ *  « mi-chapitre », « /Eval inter » (inter=true) → l'intermédiaire (la plus proche s'il y en
+ *  a plusieurs, sinon la première) ; sinon la finale. '' si le chapitre n'a aucune évaluation.
+ *  Avant : rien n'était relié et le chargement rattachait tout à la finale (3e6 du 13/11). Pure. */
+function _sdcEvalDuLibelle(seq, label, inter){
+  const evs=(seq && Array.isArray(seq.evals)) ? seq.evals.filter(e=>e && e.id) : [];
+  if(!evs.length) return '';
+  const fin=evs.find(e=>e.isFinal) || null;
+  const inters=evs.filter(e=>!e.isFinal);
+  const titre=(e)=>String(e.titre||e.contenu||'');
+  const prox=(e)=>(typeof _sdcProximite==='function') ? _sdcProximite(label, titre(e)) : 0;
+  const seuil=(typeof _SDC_SEUIL_PROCHE==='number') ? _SDC_SEUIL_PROCHE : 0.5;
+  let best=null, sc=0;
+  evs.forEach(e=>{ const p=prox(e); if(p>sc){ sc=p; best=e; } });
+  if(best && sc>=seuil) return String(best.id);
+  const n=(typeof _sdcNorm==='function') ? _sdcNorm(label) : String(label||'').toLowerCase();
+  if(inters.length && (inter || /(^| )(inter[a-z]*|mi chap[a-z]*|mi parcours)( |$)/.test(n))){
+    let b=inters[0], s2=0;
+    inters.forEach(e=>{ const p=prox(e); if(p>s2){ s2=p; b=e; } });
+    return String(b.id);
+  }
+  return fin ? String(fin.id) : String(evs[0].id);
+}
+/** V11.6.35 — Réparation au chargement : évaluations tapées dans « Saisir mes cours »
+ *  rattachées d'office à la FINALE alors que leur texte désigne une autre évaluation
+ *  (« CH1 Intermédiaire », « mi-chapitre »…). Change fi.evalId et déplace les clés
+ *  S.evalDecisions / S.evalVerifs du créneau (sans écraser une clé existante).
+ *  Idempotente. Renvoie le nombre d'évaluations reliées. Agit sur `D` (données chargées). */
+function _sdcReparerEvalsFinales(D){
+  let n=0;
+  if(!D || !D.edtProgMapping || !D.progression) return n;
+  Object.keys(D.edtProgMapping).forEach(k=>{
+    const e=D.edtProgMapping[k];
+    if(!e || !Array.isArray(e.freeItems)) return;
+    const p=String(k).split('|'), slot=p[0], cls=p[1]||'';
+    const prog=D.progression[String(cls).replace(/\d+$/,'')] || D.progression[String(cls).toLowerCase().replace(/\d+$/,'')] || [];
+    e.freeItems.forEach(fi=>{
+      if(!fi || fi.type!=='eval' || !fi.sdc || !fi.seqId || !fi.evalId) return;
+      const seq=(Array.isArray(prog)?prog:[]).find(q=>q && q.id===fi.seqId);
+      const fin=seq && Array.isArray(seq.evals) ? seq.evals.find(x=>x && x.isFinal) : null;
+      if(!fin || fi.evalId!==fin.id) return;
+      const neu=_sdcEvalDuLibelle(seq, fi.label, false);
+      if(!neu || neu===fi.evalId) return;
+      const av=slot+'|'+cls+'|'+fi.seqId+'|'+fi.evalId, ap=slot+'|'+cls+'|'+fi.seqId+'|'+neu;
+      ['evalDecisions','evalVerifs'].forEach(st=>{
+        const M=D[st]; if(!M || typeof M!=='object') return;
+        Object.keys(M).forEach(c=>{
+          if(c!==av && c.indexOf(av+'|')!==0) return;
+          const c2=ap+c.slice(av.length);
+          if(!(c2 in M)){ M[c2]=M[c]; delete M[c]; }
+        });
+      });
+      fi.evalId=neu; n++;
+    });
+  });
+  return n;
 }
 function _sdcSeqHorsSeanceDuCours(slotKey, cls){
   const ec=_sdcEntreeDuCours(slotKey, cls);
@@ -35727,6 +35797,7 @@ function _sdcComplements(texte, entetes, prog){
   const items=r.items.filter(it=>it.type==='eval' || it.type==='doc' || it.type==='taf')
     .map(it=>{ const o={type:it.type, label:String(it.label||'').trim()||(it.type==='eval'?'Évaluation':''), duree:it.duree||0};
       if(it.type==='eval' && it.seqId) o.seqId=it.seqId;
+      if(it.type==='eval' && it.seqId && it.evalId) o.evalId=it.evalId;   // V11.6.35
       if(it.seanBloc){ o.seqBloc=it.seqBloc; o.seanBloc=it.seanBloc; }
       return o; });
   return {items, refus};
@@ -35794,6 +35865,7 @@ function _sdcCompleterEnregistre(cls, slotKey, texte, texteCours){
     if(it.type==='taf'){ tafs.push(it.label); return; }
     const fi={id:base+i, label:it.label, type:it.type==='eval'?'eval':'doc', icon:it.type==='eval'?'📝':'📄', duree:it.duree||0, sdc:true, suiviSynthese:it.type==='eval', apresCoup:Date.now()};
     if(it.seqId) fi.seqId=it.seqId;
+    if(it.seqId && it.evalId) fi.evalId=it.evalId;   // V11.6.35
     if(it.seanBloc){ fi.seqBloc=it.seqBloc; fi.seanBloc=it.seanBloc; }
     e.freeItems.push(fi); e.lignes.push({src:'cours', kind:it.type, fiId:fi.id});
   });
