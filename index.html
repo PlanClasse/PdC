@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.37';
+const APP_VERSION = 'v11.6.39';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -30741,6 +30741,24 @@ function _scprecLignesTaches(vues){
     return r.outerHTML;
   }).join('');
 }
+/* V11.6.39 — Sc.Préc. : les lignes du relevé de cahiers (« Cahier : … », « Cahier vérifié », et la remarque
+   saisie avec) ne sont pas montrées ; elles restent dans l'observation de l'élève (fiche, journal, Suivi des cahiers). */
+/** Observation sans les lignes de cahier. rqs = remarques de cahier connues de l'élève (Set). Pure. */
+function _obsFiltrerCahier(txt, rqs){
+  const L=String(txt||'').split('\n'), R=rqs instanceof Set ? rqs : new Set(rqs||[]), out=[];
+  for(let i=0;i<L.length;i++){
+    if(/^\s*Cahier\s*(?::|vérifié)/i.test(L[i])){ if(i+1<L.length && R.has(L[i+1].trim())) i++; continue; }
+    out.push(L[i]); }
+  return out.join('\n').trim();
+}
+/** Observations d'une séance pour Sc.Préc. : {uid: texte} sans les lignes de cahier ; élèves sans reste retirés. */
+function _obsSansCahier(observations){
+  const V=(typeof S!=='undefined' && S && Array.isArray(S.cahierVerifs)) ? S.cahierVerifs : [], out={};
+  Object.keys(observations||{}).forEach(u=>{
+    const rqs=new Set(V.filter(v=>v && v.uid===u && v.rq).map(v=>String(v.rq).trim()));
+    const t=_obsFiltrerCahier(observations[u], rqs); if(t) out[u]=t; });
+  return out;
+}
 function buildCourseSummaryDense(slotKey, clsCode){
   const seance=_getSavedSeanceEntriesForClsCode(clsCode).map(x=>x.se).find(s=>s.slotKey===slotKey)||null;
   const statusLabel=(k)=>_statutLabel(k);   // V11.3.52 — cf. _statutLabel
@@ -30845,8 +30863,8 @@ function buildCourseSummaryDense(slotKey, clsCode){
     }
     rowsHtml.push(`<div style="${keyStyle}">Compétences</div><div style="${valStyle}">${compHtml}</div>`);
 
-    // Observations (rare, optionnel)
-    const observations=seance.observations||{};
+    // Observations (rare, optionnel) — V11.6.39 : sans le relevé de cahiers
+    const observations=_obsSansCahier(seance.observations||{});
     if(Object.keys(observations).length){
       const obsLines=Object.entries(observations).map(([sid,txt])=>`<div style="margin-bottom:3px"><b>${studentName(sid)}</b> — ${escapeHtml(txt)}</div>`).join('');
       rowsHtml.push(`<div style="${keyStyle}">Observations</div><div style="${valStyle}">${obsLines}</div>`);
@@ -31020,7 +31038,7 @@ function buildCourseSummaryHtml(slotKey, clsCode, ev, opts){
   const seq=prog.find(s=>s.id===seance.seqId)||null;
   const sean=seq&&(seq.seances||[]).find(sn=>sn.id===seance.seanId)||null;
   const statuts=seance.statuts||{};
-  const observations=seance.observations||{};
+  const observations=_obsSansCahier(seance.observations||{});   // V11.6.39 — sans le relevé de cahiers
   const evalComps=seance.evalComps||{};
   const statusLabel=(k)=>_statutLabel(k);   // V11.3.52 — cf. _statutLabel
   const studentName=(id)=>escapeHtml(formatSummaryStudentName(id));
@@ -31650,7 +31668,7 @@ function _sccRendre(){
     const ligne=(t, v)=>{ const r=_sccEl('div'); r.appendChild(_sccEl('b',null,t+' : ')); r.appendChild(document.createTextNode(v)); m.appendChild(r); };
     let tafs=[]; try{ tafs=getTafArray(se)||[]; }catch(e){} if(tafs.length) ligne('TAF donné', tafs.join(' · '));
     if(String(se.commentaire||'').trim()) ligne('Commentaire', String(se.commentaire).trim());
-    const O=Object.keys(se.observations||{}).filter(u=>String(se.observations[u]||'').trim()); if(O.length) ligne('Observations', O.map(u=>_sccNom(u)+' — '+String(se.observations[u]).trim()).join(' ; '));
+    const SO=_obsSansCahier(se.observations||{}), O=Object.keys(SO); if(O.length) ligne('Observations', O.map(u=>_sccNom(u)+' — '+SO[u]).join(' ; '));   // V11.6.39 — sans le relevé de cahiers
     const EC=se.evalComps||{}, nEl=Object.keys(EC).filter(u=>Object.values(EC[u]||{}).some(v=>v>0)).length, comps=new Set(); Object.values(EC).forEach(mm=>Object.keys(mm||{}).forEach(c=>{ if(mm[c]>0) comps.add(c); }));
     if(nEl){ let L=[...comps]; try{ L=L.map(c=>getCompLabelForCourse(c, cls)); }catch(e){} ligne('Compétences', L.join(', ')+' ('+nEl+' élève'+(nEl>1?'s':'')+')'); }
     const pb=_sccEl('button','margin-top:6px;padding:3px 10px;border-radius:8px;border:1.5px solid var(--brd);background:var(--sur);font:inherit;font-size:12px;font-weight:700;cursor:pointer','🪑 Plan du jour'); pb.type='button'; pb.className='scc-plan';
@@ -64771,6 +64789,9 @@ function _evlSeuils(g){
   if(n===4) return [25,50,80];
   return Array.from({length:n-1}, (_,i)=>Math.round(100*(i+1)/n));
 }
+/** V11.6.38 — Niveau « Dépassé » (expert) jamais calculé : réussir des questions montre au mieux l'attendu atteint ;
+ *  l'enseignant coche lui-même l'expert. Vrai pour les grilles créées ou importées depuis v11.6.38 (sauf « Expert : auto »). Pure. */
+function _evlExpertManuel(g){ return !!(g && g.expertManuel); }
 /** Niveau atteint pour un pourcentage. Pure. */
 function _evlNivPct(pct, seuils){ let k=0; (seuils||[]).forEach(x=>{ if(pct>=x) k++; }); return k; }
 /* V11.5.105 — la page ⚡ « saisie rapide » (v11.5.103-104) est retirée : la vue « Un élève » fait la même chose (demande du 24/11). */
@@ -64806,11 +64827,15 @@ function _evlGroupesSousQ(L){
 function _evlTexteNombre(s){ const n=Number(String(s||'').trim().replace(/\s/g,'').replace(',','.')); return (String(s||'').trim()!=='' && isFinite(n)) ? n : null; }
 /** Lecture du texte. Pure. → {titre, niveau, seuils, questions:[{nom, max, comps:[brut], l}], poids:[{comp, q:{nom:w}}], erreurs:[{ligne, msg}]} */
 function _evlImportTexte(txt){
-  const out={titre:'', niveau:'', seuils:null, questions:[], poids:[], ordre:null, erreurs:[]}, vus=new Set();
+  const out={titre:'', niveau:'', seuils:null, expert:null, questions:[], poids:[], ordre:null, erreurs:[]}, vus=new Set();
   String(txt||'').split(/\r?\n/).forEach((brut, k)=>{
     const L=brut.replace(/\u00A0/g,' ').trim(), n=k+1; if(!L || /^(#|\/\/)/.test(L)) return;
     let m;
     if((m=/^(?:évaluation|evaluation|titre|contrôle|controle)\s*:\s*(.+)$/i.exec(L))){ out.titre=m[1].trim(); return; }
+    // V11.6.38 — « Expert : manuel » (défaut) ou « Expert : auto » : le niveau Dépassé est-il calculé d'après les seuils ?
+    if((m=/^(?:expert|niveau\s+expert|d[ée]pass[ée])\s*:\s*(.+)$/i.exec(L))){ const v=m[1].trim().toLowerCase();
+      if(/^(manuel|manuelle|main|non|jamais)$/.test(v)) out.expert='manuel'; else if(/^(auto|automatique|calcul[ée]|oui)$/.test(v)) out.expert='auto';
+      else out.erreurs.push({ligne:n, msg:'Expert : « Expert : manuel » ou « Expert : auto »'}); return; }
     if((m=/^niveau\s*:\s*([3-6])\s*(?:e|ème|eme)?\s*$/i.exec(L))){ out.niveau=m[1]; return; }
     if((m=/^seuils?\s*:\s*(.+)$/i.exec(L))){ const S=m[1].split(/[\s;\/|]+/).map(x=>_evlTexteNombre(x.replace('%',''))).filter(x=>x!=null);
       if(S.length!==3 || !(0<S[0] && S[0]<S[1] && S[1]<S[2] && S[2]<=100)) out.erreurs.push({ligne:n, msg:'Seuils : trois nombres croissants entre 0 et 100'}); else out.seuils=S; return; }
@@ -64867,7 +64892,7 @@ function _evlGrilleDepuisTexte(txt, itemsDe, libDe, t){
     const pos=new Map(crit.map((c,i)=>[c, i])), r=(c)=>rang[c.compId]!=null ? rang[c.compId] : 1e6+pos.get(c);
     crit.sort((a,b)=>r(a)-r(b)); }
   if(E.length) return {erreurs:E, lu:A};
-  return {lu:A, grille:{id:'gr'+cle, titre:A.titre||'Contrôle', ic:'📝', portee:niv ? {type:'niveau', val:niv} : {type:'tous', val:''}, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:(A.seuils||[25,50,80]).slice(), criteres:crit, questions, cree:Date.now(), maj:Date.now()}};
+  return {lu:A, grille:{id:'gr'+cle, titre:A.titre||'Contrôle', ic:'📝', portee:niv ? {type:'niveau', val:niv} : {type:'tous', val:''}, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:(A.seuils||[25,50,80]).slice(), expertManuel:A.expert!=='auto', criteres:crit, questions, cree:Date.now(), maj:Date.now()}};
 }
 function _evlRendreImport(corps){
   const z=_evlEl('div','max-width:1100px;background:var(--sur);border:2px solid #111418;border-radius:14px;padding:14px 16px'); z.id='evl-import'; corps.appendChild(z);
@@ -64896,7 +64921,7 @@ function _evlRendreImport(corps){
         const a=_evlEl('td','padding:5px 6px;border-bottom:1px solid #C9CDD3;vertical-align:top'); a.appendChild(_evlEl('b','color:#0F766E', c.compId)); if(c.lib) a.appendChild(_evlEl('div','font-size:12px;color:var(--tx2)', c.lib)); tr.appendChild(a);
         const sw=Qs.reduce((s,q)=>s+_evlPoidsQ(G.criteres, c.id, q),0);
         tr.appendChild(_evlEl('td','padding:5px 6px;border-bottom:1px solid #C9CDD3;vertical-align:top;white-space:nowrap', Qs.map(q=>q.l.split(' · ')[0]+(Qs.length>1 ? ' '+Math.round(100*_evlPoidsQ(G.criteres, c.id, q)/(sw||1))+' %' : '')).join(' · '))); });
-      ap.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-top:6px', 'Seuils : '+G.seuils.join(' / ')+' %')); }
+      ap.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-top:6px', 'Seuils : '+G.seuils.join(' / ')+' %'+(G.expertManuel ? ' · niveau Dépassé jamais calculé : à cocher soi-même' : ' · niveau Dépassé calculé'))); }
     else if(lu.questions.length) ap.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-top:8px', lu.questions.length+' question(s) lue(s) ; corriger les lignes en rouge.'));
     creer.disabled=!G; creer.style.opacity=G ? '1' : '.5'; };
   ta.oninput();
@@ -64935,7 +64960,9 @@ function _evlCalcQuestions(g, pts){
   // poids par défaut = points de la question, donc identique à l'ancien calcul (somme des points ÷ somme des barèmes).
   Q.forEach(q=>{ const m=Number(q.max)||0, v=P[q.id], ok=v!=null && v!=='' && !isNaN(Number(v)); max+=m; if(ok){ total+=Number(v); n++; }
     (q.crit||[]).forEach(c=>{ const x=parC[c]=parC[c]||{t:0, m:0, manque:false}; if(!ok){ x.manque=true; return; } const w=_evlPoidsQ(CR, c, q); if(m>0 && w>0){ x.m+=w; x.t+=w*Number(v)/m; } }); });
-  const niv={}; Object.keys(parC).forEach(c=>{ const x=parC[c]; if(!x.manque && x.m>0) niv[c]=_evlNivPct(100*x.t/x.m, S); });
+  // V11.6.38 — expert manuel (g.expertManuel) : niveau calculé plafonné à l'avant-dernier (« Atteint ») ; l'enseignant coche « Dépassé »
+  const cap=(g && g.expertManuel) ? Math.max(2, (g.niveaux && g.niveaux.length) || 4)-2 : Infinity;
+  const niv={}; Object.keys(parC).forEach(c=>{ const x=parC[c]; if(!x.manque && x.m>0) niv[c]=Math.min(_evlNivPct(100*x.t/x.m, S), cap); });
   return {total:Math.round(total*100)/100, max, complet:Q.length>0 && n===Q.length, saisies:n, niv};
 }
 /** Note sur le barème depuis les points (au demi-point), quand toutes les questions sont renseignées. Pure. */
@@ -65594,7 +65621,7 @@ function _evlDupliquerGrille(G){
 /** Nouvelle grille : 'vide', 'ref' (critères depuis le référentiel), 'questions' (contrôle avec questions). */
 function _evlNouvelleGrille(mode){
   const Gall=_evlGrilles(), t=Date.now().toString(36), p=/^[3456]$/.test(String(_evl.portee)) ? {type:'niveau', val:String(_evl.portee)} : {type:'tous', val:''};
-  const g={id:'gr'+t, titre:mode==='questions' ? 'Contrôle' : 'Nouvelle grille', ic:mode==='questions' ? '📝' : (mode==='ref' ? '🎯' : '📋'), portee:p, tags:[], niveaux:EVL_NIV_DEFAUT.slice(),
+  const g={id:'gr'+t, titre:mode==='questions' ? 'Contrôle' : 'Nouvelle grille', ic:mode==='questions' ? '📝' : (mode==='ref' ? '🎯' : '📋'), portee:p, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), expertManuel:true,   // V11.6.38
     criteres:mode==='ref' ? [] : [{id:'c'+t, l:'Critère 1', poids:1, comp:'', ind:['','','','']}], cree:Date.now(), maj:Date.now()};
   if(mode==='questions') g.questions=[1,2,3].map(k=>({id:'q'+t+k, l:'', max:2, crit:['c'+t]}));
   Gall.push(g); _evl.grId=g.id; _evl.bibOnglet=mode==='questions' ? 'questions' : 'grille'; _evl.refPick=mode==='ref'; _evl.refSel={}; _evl.refQ=''; _evlSauver(); _evlRendre(); return g;
@@ -65701,7 +65728,13 @@ function _evlEditeurQuestions(f, G, maj){
     sl.appendChild(_evlEl('b','', 'Niveau atteint à partir de :'));
     S.forEach((x,i)=>{ const C2=EVL_NIV_COUL[i+1]||EVL_NIV_COUL[0]; const w=_evlEl('label','display:flex;align-items:center;gap:5px;font-weight:700'); w.appendChild(_evlEl('b','display:inline-block;min-width:22px;text-align:center;border-radius:5px;background:'+C2[0]+';color:'+C2[1], String(i+1))); w.appendChild(document.createTextNode((N[i+1]||'')+' ≥'));
       const k=inp(x, v=>{ const T2=_evlSeuils(G).slice(); T2[i]=Math.max(0, Math.min(100, Number(v)||0)); G.seuils=T2; }, 'width:58px', 'number'); w.appendChild(k); w.appendChild(document.createTextNode('%')); sl.appendChild(w); });
-    sl.appendChild(_evlEl('span','color:var(--tx2)', '(en % des points du critère ; en dessous : 0 '+(N[0]||'')+')')); }
+    sl.appendChild(_evlEl('span','color:var(--tx2)', '(en % des points du critère ; en dessous : 0 '+(N[0]||'')+')'));
+    // V11.6.38 — niveau Dépassé jamais calculé (case cochée) : l'enseignant le coche lui-même dans la saisie
+    const xl=document.createElement('label'); xl.id='evl-expert-manuel'; xl.style.cssText='display:flex;align-items:center;gap:6px;font-weight:700;flex-basis:100%';
+    const xc=document.createElement('input'); xc.type='checkbox'; xc.checked=_evlExpertManuel(G); xc.style.cssText='width:18px;height:18px';
+    xc.onchange=()=>{ G.expertManuel=xc.checked; G.maj=Date.now(); maj(); };
+    xl.appendChild(xc); xl.appendChild(document.createTextNode((N[N.length-1]||'Dépassé')+' jamais calculé : je le coche moi-même quand je l’estime atteint'));
+    sl.appendChild(xl); }
   try{ _evlEditeurPoids(z, G, maj); }catch(e){ console.warn('[evl] poids', e); }   // V11.5.103
 }
 /* ── Entrées ── */
