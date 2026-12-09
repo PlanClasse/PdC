@@ -1706,7 +1706,7 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 .seat.s3-integre.occupied:hover{box-shadow:none;background:rgba(255,255,255,.35)}
 .seat.s3-integre:hover:not(.occupied){background:rgba(228,237,226,.6)}
 .seat.s3-integre.drag-over{border:2px dashed var(--acc)!important;background:rgba(228,237,226,.75)}
-.s3-chaise{position:absolute;border-radius:4px;pointer-events:none;z-index:1}
+.s3-chaise{position:absolute;border-radius:4px;pointer-events:none;z-index:0}   /* V11.6.37 — sous les tuiles (badges visibles) */
 .s3-chaise.vide,.s3-chaise.vol{background:transparent!important;border:2px dashed}
 .s3-chaise.vide{opacity:.6}
 .seat.grp-inactive{opacity:.25;pointer-events:none;cursor:default}
@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.36';
+const APP_VERSION = 'v11.6.37';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -50200,25 +50200,30 @@ function _s2Placement(l, Hs, o){
 function _s3PlacementL(G, Hs, o, TW, X, Y, C){
   const occ=(i)=>!!(o.seats && o.seats[i]);
   const s=TW/150, zh=Math.max(34, Hs-6), zw=Math.round(150*s), W=Math.round(330*s), x1=Math.round(170*s);
-  const y1=2*zh+6, y3=3*zh+18, row=(k)=>4+k*(zh+5), cl=!!G.centreAuto;
+  const y1=2*zh+10, y3=3*zh+18,   /* V11.6.37 — chaque case finit au-dessus du bord de la table : une tuile qui grandit agrandit la table */
+        row=(k)=>4+k*(zh+5), cl=!!G.centreAuto;
   const places=[], tablesL=[], chaises=[], tags=[];
   let bas=0;
   (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return;
     const d=(u.col==='L'), oy=Y(u.r*3.6)+6, ox=d ? X(0) : X(G.CMT)-W, c=C(u.eq).bg;
     const mx=(x,w)=>Math.round(d ? ox+x : ox+W-x-w);
-    const k=(G.volEq||[]).indexOf(u.eq), iv=k>=0 ? G.volantes[k] : null, volOcc=(iv!=null) && occ(iv);
+    const k=(G.volEq||[]).indexOf(u.eq), iv=k>=0 ? G.volantes[k] : null, ig=u.idx[u.idx.length-1];
+    /* V11.6.37 — grand côté : deux élèves (volante + grand) → 4 et 5 ; un seul (l'un OU l'autre) → en 8, centré ; l'autre case devient la petite tuile à côté */
+    const deux=(iv!=null) && occ(iv) && occ(ig), seul8=(iv!=null && !cl && occ(iv) && !occ(ig)) ? iv : ig;
     const H=(x,y)=>[x*s, y, 60*s, 9], V=(x,y,h)=>[x, y, 9, h];
-    const Z={pcA:[18*s, row(0)], pcB:[18*s, row(1)], petit:[174*s, row(0)]}, CH={pcA:H(55,-5), pcB:H(55,y1-4), petit:H(220,-5)};
+    const Z={pcA:[18*s, row(0)], pcB:[18*s, y1-4-zh], petit:[174*s, row(0)]}, CH={pcA:H(55,-5), pcB:H(55,y1-4), petit:H(220,-5)};
     if(cl){ Z.grand=[176*s, row(2)]; CH.grand=V(x1-5, y1+4, y3-y1-8); }                       // 7
-    else if(volOcc){ Z.grand=[174*s, row(2)]; CH.grand=V(W-4, row(2)-1, zh+2); }              // 5
+    else if(deux){ Z.grand=[174*s, row(2)]; CH.grand=V(W-4, row(2)-1, zh+2); }                // 5
     else { Z.grand=[174*s, row(1)]; CH.grand=V(W-4, row(1)-1, zh+2); }                         // 8
     const roles=cl ? ['pcA','petit','grand'] : ['pcA','pcB','petit','grand'];
-    const pose=(i, z, ch, vol)=>{ places.push({idx:i, x:mx(z[0], zw), y:oy+z[1], w:zw, h:zh, br:'8px', c:'', integre:true, volante:!!vol});
-      chaises.push({x:mx(ch[0], ch[2]), y:oy+ch[1], w:Math.round(ch[2]), h:ch[3], c, vide:!occ(i), vol:!!vol}); };
-    u.idx.forEach((i,j)=>{ const r=roles[j]; if(Z[r]) pose(i, Z[r], CH[r], false); });
+    const pose=(i, z, ch, vol, cote)=>{ places.push({idx:i, x:mx(z[0], zw), y:oy+z[1], w:zw, h:zh, br:'8px', c:'', integre:true, volante:!!vol});
+      chaises.push({idx:i, cote:!!cote, x:mx(ch[0], ch[2]), y:oy+ch[1], w:Math.round(ch[2]), h:ch[3], c, vide:!occ(i), vol:!!vol}); };
+    const petiteTuile=(i, vol)=>{ const pw=Math.round(zw*0.8); places.push({idx:i, x:mx(W+14, pw), y:oy+row(1), w:pw, h:zh, br:'var(--r2)', c:'', volante:!!vol}); };
+    u.idx.forEach((i,j)=>{ const r=roles[j]; if(r==='grand' && !cl && seul8!==ig){ petiteTuile(ig, false); return; } if(Z[r]) pose(i, Z[r], CH[r], false, r==='grand' && !cl); });
     if(iv!=null){
-      if(volOcc) pose(iv, [174*s, row(1)], V(W-4, row(1)-1, zh+2), true);                     // 4
-      else { const pw=Math.round(zw*0.8); places.push({idx:iv, x:mx(W+14, pw), y:oy+row(1), w:pw, h:zh, br:'var(--r2)', c:'', volante:true}); }
+      if(deux) pose(iv, [174*s, row(1)], V(W-4, row(1)-1, zh+2), true, true);                // 4
+      else if(seul8===iv) pose(iv, Z.grand, CH.grand, false, true);                            // volante seule : en 8
+      else petiteTuile(iv, true);
     }
     const P=[[0,0],[W,0],[W,y3],[x1,y3],[x1,y1],[0,y1]].map(([x,y])=>[d ? ox+x : ox+W-x, oy+y]);
     tablesL.push({x:ox, w:W, pts:P, joint:[[d ? ox+x1 : ox+W-x1, oy+2],[d ? ox+x1 : ox+W-x1, oy+y1-2]],
@@ -50328,7 +50333,8 @@ function renderSalle2(area){
     e.style.cssText='position:absolute;left:'+t.ecran.x+'px;top:'+(t.ecran.y+dy(t.ecran.x,t.ecran.y))+'px;width:'+t.ecran.w+'px;height:'+t.ecran.h+'px;background:#6B7280;border-radius:2px';
     wrap.appendChild(e); });
   (P.chaises||[]).forEach(ch=>{ const d=document.createElement('div'); d.className='s3-chaise'+(ch.vide ? ' vide' : '')+(ch.vol ? ' vol' : '');
-    const y=ch.y+dy(ch.x,ch.y), h=ch.h+dy(ch.x,ch.y+ch.h)-dy(ch.x,ch.y);
+    let y=ch.y+dy(ch.x,ch.y), h=ch.h;   // V11.6.37 — plus d'étirement
+    if(ch.cote){ const p=P.places.find(q=>q.idx===ch.idx); if(p){ y=p.y+dy(p.x,p.y)-1; h=p.h+(D.haut[p.idx]||0)+2; } }
     d.style.cssText='left:'+ch.x+'px;top:'+y+'px;width:'+ch.w+'px;height:'+h+'px;background:'+ch.c+';border-color:'+ch.c;
     wrap.appendChild(d); });
   (P.tags||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-tag';
