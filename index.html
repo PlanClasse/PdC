@@ -4904,7 +4904,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.32';
+const APP_VERSION = 'v11.6.34';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -33857,6 +33857,18 @@ function _cdtParts(seance, clsCode){
   const taches=(typeof _cdtTachesFaites==='function') ? _cdtTachesFaites(seance.taskRows)
     : (Array.isArray(seance.taskRows)?seance.taskRows:[]).filter(tr=>tr && (tr.sourceLabel==='modeOp'||tr.sourceLabel==='reporter') && String(tr.label||'').trim() && (tr.stateLabel==='Faite'||tr.stateLabel==='Commencée / partielle'))
         .map(tr=>({label:String(tr.label).trim(), partiel:tr.stateLabel!=='Faite'}));
+  // V11.6.33 — évaluation cochée dans le modal : « Évaluation : titre », sauf si le contenu
+  // (ancienne séance, avant v11.3.101) la porte déjà.
+  const _ctn=String(out.contenu||'').toLowerCase();
+  // V11.6.34 — chaque évaluation garde son chapitre : celle tapée sous un « /SEQ n » SANS
+  // séance (« /SEQ 1 », « /Eval … » puis « /SEQ 2 », « /Séance 1 ») va sous « CHn », pas
+  // sous la séance principale (3e5 du 16/11 : éval du CH1 affichée en CH2).
+  const _evsQ=((typeof _cdtEvalsFaites==='function') ? _cdtEvalsFaites(seance.slotKey, clsCode, true) : [])
+    .map(e=>(e && typeof e==='object') ? e : {titre:String(e||''), seqId:'', seanBloc:''})
+    .filter(e=>_ctn.indexOf(('Évaluation : '+e.titre).toLowerCase())<0);
+  const _autreSeq=(q)=>!!(q && seance.seqId && q!==seance.seqId);
+  const _evs=_evsQ.filter(e=>!_autreSeq(e.seqId) || e.seanBloc).map(e=>e.titre);
+  if(_evs.length){ out.apres.push(''); _evs.forEach(t=>out.apres.push('Évaluation : '+t)); }
   if(taches.length){ out.apres.push(''); }
   // Documents distribués : prévus par la séance de progression (du prévu, donc
   // jamais filtré par un état).
@@ -33895,6 +33907,23 @@ function _cdtParts(seance, clsCode){
   const _groupes=(typeof _cdtTachesParSeance==='function' && seance.seanId)
     ? _cdtTachesParSeance(_tachesNettes, seance.seanId, (ec && typeof _sdcBlocsDuCours==='function') ? _sdcBlocsDuCours(seance.slotKey, clsCode) : null)
     : [{seanId:seance.seanId||'', taches:_tachesNettes}];
+  // V11.6.34 — lignes tapées sous un « /SEQ n » sans séance (évaluation, doc d'éval…) :
+  // elles vont à leur chapitre. Si rien de la séance principale n'a été fait (tout
+  // reporté), l'en-tête devient celui de ce chapitre : « CH1 … », plus « CH2 / Séance 1 ».
+  const _hors=(ec && typeof _sdcSeqHorsSeanceDuCours==='function') ? _sdcSeqHorsSeanceDuCours(seance.slotKey, clsCode) : {};
+  const _seqHors=(t)=>{ const m=String((t&&t.key)||'').match(/^fi_(.+)$/); const q=m ? String(_hors[m[1]]||'') : ''; return _autreSeq(q) ? q : ''; };
+  const _horsOrdre=[], _horsT={}, _horsE={};
+  const _horsAjout=(q)=>{ if(_horsOrdre.indexOf(q)<0){ _horsOrdre.push(q); _horsT[q]=[]; _horsE[q]=[]; } };
+  taches.forEach(t=>{ const q=_seqHors(t); if(q) _horsAjout(q); });   // un doc d'éval distribué rend le chapitre actif
+  _evsQ.forEach(e=>{ if(_autreSeq(e.seqId) && !e.seanBloc){ _horsAjout(e.seqId); _horsE[e.seqId].push(e.titre); } });
+  _tachesNettes.forEach(t=>{ const q=_seqHors(t); if(q) _horsT[q].push(t); });
+  if(_horsOrdre.length) _groupes.forEach(g=>{ g.taches=g.taches.filter(t=>!_seqHors(t)); });
+  const _docsPrinc=(ent.sean && Array.isArray(ent.sean.docs)) ? docs.filter(d=>ent.sean.docs.map(_nd).indexOf(_nd(d))>=0) : [];
+  const _remplace=_horsOrdre.length>0 && !out.contenu && !_evs.length && !_docsPrinc.length && !_groupes.some(g=>g.taches.length);
+  if(_remplace){
+    const _e1=_cdtEntete({slotKey:seance.slotKey, seqId:_horsOrdre[0]}, clsCode).lignes;
+    if(_e1.length) out.avant=_e1.slice();
+  }
   _groupes.forEach((g,gi)=>{
     if(gi===0){ g.taches.forEach(t=>faites.push(_puce(t))); return; }
     if(!g.taches.length) return;
@@ -33906,6 +33935,15 @@ function _cdtParts(seance, clsCode){
     (_sq===seance.seqId ? _ent.lignes.slice(1) : _ent.lignes).forEach(l=>faites.push(l));
     g.taches.forEach(t=>faites.push(_puce(t)));
   });
+  _horsOrdre.forEach((q,qi)=>{
+    const bloc=[];
+    _horsE[q].forEach(t=>bloc.push('Évaluation : '+t));
+    if(_horsT[q].length){ if(bloc.length) bloc.push(''); _horsT[q].forEach(t=>bloc.push(_puce(t))); }
+    if(!bloc.length) return;
+    const tete=(_remplace && qi===0) ? [] : _cdtEntete({slotKey:seance.slotKey, seqId:q}, clsCode).lignes;
+    if(faites.length || !taches.length) faites.push('');
+    tete.forEach(l=>faites.push(l)); bloc.forEach(l=>faites.push(l));
+  });
   if(faites.length) faites.forEach(l=>out.apres.push(l));
   else if(taches.length) out.apres.pop();
   if(docs.length){
@@ -33916,6 +33954,39 @@ function _cdtParts(seance, clsCode){
   return out;
 }
 
+/** V11.6.33 — Évaluations FAITES du cours (cochées, donc barrées, dans le modal Séance) :
+ *  elles vont au cahier de texte, une ligne « Évaluation : titre ». Leur état vit dans
+ *  S.evalDecisions (status 'done') et non dans taskRows : _cdtTachesFaites ne les voyait
+ *  pas, et depuis v11.3.101 le contenu ne porte plus la ligne « Évaluation : … ».
+ *  Reportées, annulées et non cochées : absentes. Titre = celui du modal. Lit S, n'écrit rien. */
+function _cdtEvalsFaites(slotKey, cls, detail){   // V11.6.34 — detail : [{titre, seqId, seanBloc}]
+  const out=[];
+  if(!slotKey || !cls) return out;
+  const M=(S && S.edtProgMapping) || {};
+  const variantes=[String(cls), String(cls).toLowerCase()].filter((v,i,a)=>a.indexOf(v)===i);
+  let prog=[];
+  try{
+    const lv=(typeof _scopeLevelOf==='function') ? _scopeLevelOf(cls) : String(cls).replace(/\d+$/,'');
+    prog=(typeof getProgression==='function') ? (getProgression(lv)||[]) : [];
+  }catch(e){ prog=[]; }
+  const D=(S && S.evalDecisions) || {};
+  const vus={};
+  variantes.forEach(c=>{
+    const e=M[slotKey+'|'+c];
+    (e && Array.isArray(e.freeItems) ? e.freeItems : []).forEach(fi=>{
+      if(!fi || fi.type!=='eval') return;
+      const fait=variantes.some(c2=>{ const d=D[slotKey+'|'+c2+'|'+(fi.seqId||'')+'|'+(fi.evalId||'')]; return !!(d && d.status==='done'); });
+      if(!fait) return;
+      const seq=prog.find(q=>q && q.id===fi.seqId);
+      const ref=(seq && Array.isArray(seq.evals) && fi.evalId) ? seq.evals.find(x=>x && x.id===fi.evalId) : null;
+      const t=String((ref && (ref.titre || ref.contenu)) || (seq && seq.evalContenu) || fi.label || 'Évaluation').replace(/\s*\(\d+\s*mn\)\s*$/i,'').trim();
+      const k=t.toLowerCase();
+      if(!t || vus[k]) return;
+      vus[k]=1; out.push(detail ? {titre:t, seqId:String(fi.seqId||''), seanBloc:String(fi.seanBloc||'')} : t);
+    });
+  });
+  return out;
+}
 /** V11.4.11 — Tâches réellement faites d'une séance enregistrée (« Faite » ou
  *  « Commencée / partielle »), dans l'ordre : bibliothèque, reports, tâches libres
  *  et ajoutées. TAF, documents, évaluations exclus ; « (15mn) » retiré du libellé. Pure.
@@ -34834,6 +34905,40 @@ function _sdcSeqSeuleDuCours(slotKey, cls){
     const r=_sdcInterpreter(t, (typeof getProgression==='function' ? getProgression(lv) : null) || []);
     return (r && Array.isArray(r.seqSeules) && r.seqSeules[0]) || '';
   }catch(e){ return ''; }
+}
+/** V11.6.34 — Lignes TAPÉES d'un cours composé sous un « /SEQ n » connu mais hors de
+ *  toute séance connue (« /SEQ 1 » puis « /Eval … », « /Doc … ») : { fiId: seqId }.
+ *  Une évaluation porte déjà son chapitre (fi.seqId) ; les autres lignes sont retrouvées
+ *  dans le texte, alignées comme dans _sdcBlocsFi. Ligne sous une séance : absente. Pure. */
+function _sdcSeqHorsSeanceFi(entry, texte, prog){
+  const out={};
+  if(!_sdcEntreeComposee(entry)) return out;
+  prog=Array.isArray(prog)?prog:[];
+  const fis=(Array.isArray(entry.freeItems)?entry.freeItems:[]).filter(f=>f && f.sdc);
+  fis.forEach(f=>{ if(f.type==='eval' && f.seqId && !f.seanBloc) out[f.id]=String(f.seqId); });
+  if(!texte) return out;
+  let r=null; try{ r=_sdcInterpreter(texte, prog); }catch(e){ return out; }
+  const propres=((r&&r.items)||[]).filter(it=>it && it.src==='cours' && it.type!=='taf');
+  if(propres.length!==fis.length) return out;
+  const n=(s)=>String(s||'').replace(/\s+/g,' ').trim().toLowerCase();
+  fis.forEach((f,i)=>{
+    const it=propres[i];
+    if(out[f.id] || f.seanBloc || it.seanBloc || !it.blocSeq) return;
+    if(!(n(it.label)===n(f.label) || (it.type==='eval' && !it.label))) return;
+    const k=_sdcTrouverSeq(prog, it.blocSeq.num, it.blocSeq.label);
+    if(k>=0 && prog[k] && prog[k].id) out[f.id]=String(prog[k].id);
+  });
+  return out;
+}
+function _sdcSeqHorsSeanceDuCours(slotKey, cls){
+  const ec=_sdcEntreeDuCours(slotKey, cls);
+  if(!ec) return {};
+  try{
+    const d=(typeof _sdcDraft==='function') ? (_sdcDraft(cls, slotKey) || _sdcDraft(String(cls).toLowerCase(), slotKey)) : null;
+    const t=d ? ((typeof d.saisieEnreg==='string' && d.saisieEnreg.trim()) ? d.saisieEnreg : (d.saisie||'')) : '';
+    const lv=(typeof _scopeLevelOf==='function') ? _scopeLevelOf(cls) : String(cls).replace(/\d+$/,'');
+    return _sdcSeqHorsSeanceFi(ec, t, (typeof getProgression==='function' ? getProgression(lv) : null) || []);
+  }catch(e){ return {}; }
 }
 /** Idem pour un cours (slotKey, classe) : texte enregistré, sinon brouillon. */
 function _sdcBlocsDuCours(slotKey, cls){
@@ -54338,7 +54443,16 @@ function openSaveSeance(){
           lines.push(trimmed);
         }
 
-        // Tâches/opérations + freeItems reporter (sans TAF, sans eval)
+        // V11.6.33 — évaluation cochée (barrée) : « Évaluation : titre », comme au cahier de texte du jour.
+        try{
+          if(slotKey && typeof _cdtEvalsFaites==='function'){
+            const _ctn=trimmed.toLowerCase();
+            const _evs=_cdtEvalsFaites(slotKey, curCls).filter(t=>_ctn.indexOf(('Évaluation : '+t).toLowerCase())<0);
+            if(_evs.length){ lines.push(''); _evs.forEach(t=>lines.push('Évaluation : '+t)); }
+          }
+        }catch(err){ console.warn('Évaluations agrégat copier:', err); }
+
+        // Tâches/opérations + freeItems reporter (sans TAF ; l'évaluation est au-dessus)
         // Filtre : on n'inclut QUE les tâches faites (cochées) ou partielles (decision='partiel').
         // Excluant : reportées, annulées, non traitées.
         const taskList=[];
