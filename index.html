@@ -1701,6 +1701,14 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 .seat-besoin:hover{background:#1D4ED8}
 .seat.floating{border-color:var(--brd2);background:var(--sur);border-style:dashed}
 .seat.floating.occupied{border-color:var(--brd2);border-style:solid}
+/* V11.6.36 — salle 3, tables affichées : places intégrées à la table en L (sans cadre) ; une chaise à la couleur de l'équipe marque la place */
+.seat.s3-integre{border-color:transparent!important;border-style:solid!important;background:transparent;justify-content:center;padding:2px 4px;gap:1px}
+.seat.s3-integre.occupied:hover{box-shadow:none;background:rgba(255,255,255,.35)}
+.seat.s3-integre:hover:not(.occupied){background:rgba(228,237,226,.6)}
+.seat.s3-integre.drag-over{border:2px dashed var(--acc)!important;background:rgba(228,237,226,.75)}
+.s3-chaise{position:absolute;border-radius:4px;pointer-events:none;z-index:1}
+.s3-chaise.vide,.s3-chaise.vol{background:transparent!important;border:2px dashed}
+.s3-chaise.vide{opacity:.6}
 .seat.grp-inactive{opacity:.25;pointer-events:none;cursor:default}
 .seat.grp-inactive.occupied{border-style:dashed;filter:grayscale(.6)}
 /* Statut color overlays on seat */
@@ -4904,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.35';
+const APP_VERSION = 'v11.6.36';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -50134,6 +50142,7 @@ function _s2Placement(l, Hs, o){
     const T=!!o.tables, PS=T ? G.posT : G.pos, CW=T ? G.CMT : G.CM, cw=(o.largeur>300 ? o.largeur : (typeof CANVAS_W!=='undefined' ? CANVAS_W : 1314))-20;   /* V11.6.20 — largeur réelle de la zone du plan */
     const TW=Math.max(96, Math.min(T ? 150 : 180, Math.floor(cw/(CW+1)))), TH=Hs, top=14, X=(x)=>Math.round(10+x*TW), Y=(y)=>Math.round(top+y*TH);
     const tables=[], tags=[], C=(eq)=>(IC[eq] || S2_IC8);
+    if(T) return _s3PlacementL(G, Hs, o, TW, X, Y, C);   // V11.6.36 — îlots en L, places intégrées
     let maxY=0; Object.keys(PS).forEach(i=>{ maxY=Math.max(maxY, PS[i][1]); });
     if(T) G.tablesT.forEach(t=>{ [t.pc, t.t2].forEach((r,k)=>tables.push({x:X(r.x), y:Y(r.y), w:Math.round(r.w*TW), h:Math.round(r.h*TH), ecran:k===0 ? r.ecran : ''})); });
     (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return; const p0=PS[u.idx[0]], d=(u.col==='L'), tt=T ? G.tablesT.find(t=>t.eq===u.eq) : null;
@@ -50182,6 +50191,44 @@ function _s2Placement(l, Hs, o){
   }
   return {w:CANVAS_W, h:top+Htot+10, places, cadres};
 }
+/** V11.6.36 — Salle 3, tables affichées : chaque îlot est UNE table en L (poste informatique + grande table),
+    les places sont des zones sans cadre posées sur la table, une chaise à la couleur de l'équipe marque chaque place.
+    Positions (maquette validée le 09/12, numéros de la maquette) : 1 poste info côté fond (pcA), 2 en face (pcB),
+    3 petit côté (petit), 4 volante (grand côté, moitié haute), case « grand » : chaise en 7 (creux du L) en Classique 3,
+    en 8 (centrée sur le grand côté) en îlots quand la volante est vide, en 5 (moitié basse) quand la volante est occupée.
+    Volante vide : petite tuile en pointillés à côté de l'îlot (toujours déposable). Colonne de droite : miroir. Pure. */
+function _s3PlacementL(G, Hs, o, TW, X, Y, C){
+  const occ=(i)=>!!(o.seats && o.seats[i]);
+  const s=TW/150, zh=Math.max(34, Hs-6), zw=Math.round(150*s), W=Math.round(330*s), x1=Math.round(170*s);
+  const y1=2*zh+6, y3=3*zh+18, row=(k)=>4+k*(zh+5), cl=!!G.centreAuto;
+  const places=[], tablesL=[], chaises=[], tags=[];
+  let bas=0;
+  (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return;
+    const d=(u.col==='L'), oy=Y(u.r*3.6)+6, ox=d ? X(0) : X(G.CMT)-W, c=C(u.eq).bg;
+    const mx=(x,w)=>Math.round(d ? ox+x : ox+W-x-w);
+    const k=(G.volEq||[]).indexOf(u.eq), iv=k>=0 ? G.volantes[k] : null, volOcc=(iv!=null) && occ(iv);
+    const H=(x,y)=>[x*s, y, 60*s, 9], V=(x,y,h)=>[x, y, 9, h];
+    const Z={pcA:[18*s, row(0)], pcB:[18*s, row(1)], petit:[174*s, row(0)]}, CH={pcA:H(55,-5), pcB:H(55,y1-4), petit:H(220,-5)};
+    if(cl){ Z.grand=[176*s, row(2)]; CH.grand=V(x1-5, y1+4, y3-y1-8); }                       // 7
+    else if(volOcc){ Z.grand=[174*s, row(2)]; CH.grand=V(W-4, row(2)-1, zh+2); }              // 5
+    else { Z.grand=[174*s, row(1)]; CH.grand=V(W-4, row(1)-1, zh+2); }                         // 8
+    const roles=cl ? ['pcA','petit','grand'] : ['pcA','pcB','petit','grand'];
+    const pose=(i, z, ch, vol)=>{ places.push({idx:i, x:mx(z[0], zw), y:oy+z[1], w:zw, h:zh, br:'8px', c:'', integre:true, volante:!!vol});
+      chaises.push({x:mx(ch[0], ch[2]), y:oy+ch[1], w:Math.round(ch[2]), h:ch[3], c, vide:!occ(i), vol:!!vol}); };
+    u.idx.forEach((i,j)=>{ const r=roles[j]; if(Z[r]) pose(i, Z[r], CH[r], false); });
+    if(iv!=null){
+      if(volOcc) pose(iv, [174*s, row(1)], V(W-4, row(1)-1, zh+2), true);                     // 4
+      else { const pw=Math.round(zw*0.8); places.push({idx:iv, x:mx(W+14, pw), y:oy+row(1), w:pw, h:zh, br:'var(--r2)', c:'', volante:true}); }
+    }
+    const P=[[0,0],[W,0],[W,y3],[x1,y3],[x1,y1],[0,y1]].map(([x,y])=>[d ? ox+x : ox+W-x, oy+y]);
+    tablesL.push({x:ox, w:W, pts:P, joint:[[d ? ox+x1 : ox+W-x1, oy+2],[d ? ox+x1 : ox+W-x1, oy+y1-2]],
+      ecran:{x:mx(6,12), y:oy+Math.round(y1*0.2), w:12, h:Math.round(y1*0.6)}});
+    tags.push({x:mx(Math.max(4, x1-(cl ? 95 : 48)), 40), y:oy+y1+18, lbl:u.eq, c:c});   // dans le creux du L
+    bas=Math.max(bas, oy+y3+8);
+  });
+  (G.centre||[]).forEach(i=>{ const p=G.posT[i]; places.push({idx:i, x:X(p[0]), y:Y(p[1]), w:TW, h:Hs, br:'var(--r2)', c:'', allee:!G.centreAuto}); bas=Math.max(bas, Y(p[1]+1)); });
+  return {w:X(G.CMT)+10, h:bas+8, places, cadres:[], tables:[], tablesL, chaises, tags};
+}
 /** V11.6.24 — Salles 2 et 3 : hauteur COMMUNE des tuiles, sans les lignes de statuts.
     V11.6.25 — seule la tuile de l'élève qui a des statuts grandit (de la différence seatHeight − hauteur commune). */
 function _s2HauteurTuile(name){
@@ -50200,7 +50247,7 @@ function _s2HauteurTuile(name){
     plus = {idx: px en plus}. Renvoie {dec(x, y), total, haut:{idx: px en plus à afficher}}. */
 function _s2Decalages(P, plus){
   const bx=[]; const add=(x,w)=>{ if(isFinite(x) && isFinite(w)) bx.push([x, x+w]); };
-  (P.places||[]).forEach(p=>add(p.x,p.w)); (P.tables||[]).forEach(t=>add(t.x,t.w)); (P.cadres||[]).forEach(f=>add(f.x,f.w));
+  (P.places||[]).forEach(p=>add(p.x,p.w)); (P.tables||[]).forEach(t=>add(t.x,t.w)); (P.tablesL||[]).forEach(t=>add(t.x,t.w));   /* V11.6.36 */ (P.cadres||[]).forEach(f=>add(f.x,f.w));
   bx.sort((a,b)=>a[0]-b[0]);
   const zones=[]; bx.forEach(b=>{ const z=zones[zones.length-1]; if(z && b[0]<=z[1]+24) z[1]=Math.max(z[1], b[1]); else zones.push([b[0], b[1]]); });
   const zoneDe=(x)=>zones.findIndex(z=>x>=z[0]-0.5 && x<=z[1]+0.5);
@@ -50267,6 +50314,23 @@ function renderSalle2(area){
     d.style.cssText='position:absolute;left:'+t.x+'px;top:'+ty+'px;width:'+t.w+'px;height:'+th+'px;background:#D6B98C;border:1.5px solid #9A7444;border-radius:4px';
     if(t.ecran){ const e=document.createElement('div'); e.style.cssText='position:absolute;top:18%;bottom:18%;width:12px;'+(t.ecran==='g' ? 'left:4px' : 'right:4px')+';background:#6B7280;border-radius:2px'; e.title='Ordinateur'; d.appendChild(e); }
     wrap.appendChild(d); });
+  (P.tablesL||[]).forEach(t=>{   // V11.6.36 — table en L (SVG), sommets décalés si des tuiles grandissent
+    const NS='http://www.w3.org/2000/svg', sv=document.createElementNS(NS,'svg'); sv.setAttribute('class','s3-table s3-table-l');
+    sv.style.cssText='position:absolute;left:0;top:0;width:'+P.w+'px;height:'+(P.h+D.total)+'px;overflow:visible;pointer-events:none';
+    const pt=(q)=>q[0]+','+(q[1]+dy(q[0],q[1]));
+    const pg=document.createElementNS(NS,'polygon'); pg.setAttribute('points', t.pts.map(pt).join(' '));
+    pg.setAttribute('fill','#D6B98C'); pg.setAttribute('stroke','#9A7444'); pg.setAttribute('stroke-width','1.5'); pg.setAttribute('stroke-linejoin','round'); sv.appendChild(pg);
+    const jn=document.createElementNS(NS,'line'), a=t.joint[0], b=t.joint[1];
+    jn.setAttribute('x1',a[0]); jn.setAttribute('y1',a[1]+dy(a[0],a[1])); jn.setAttribute('x2',b[0]); jn.setAttribute('y2',b[1]+dy(b[0],b[1]));
+    jn.setAttribute('stroke','#9A7444'); jn.setAttribute('stroke-dasharray','3 4'); jn.setAttribute('opacity','.45'); sv.appendChild(jn);
+    wrap.appendChild(sv);
+    const e=document.createElement('div'); e.title='Ordinateur';
+    e.style.cssText='position:absolute;left:'+t.ecran.x+'px;top:'+(t.ecran.y+dy(t.ecran.x,t.ecran.y))+'px;width:'+t.ecran.w+'px;height:'+t.ecran.h+'px;background:#6B7280;border-radius:2px';
+    wrap.appendChild(e); });
+  (P.chaises||[]).forEach(ch=>{ const d=document.createElement('div'); d.className='s3-chaise'+(ch.vide ? ' vide' : '')+(ch.vol ? ' vol' : '');
+    const y=ch.y+dy(ch.x,ch.y), h=ch.h+dy(ch.x,ch.y+ch.h)-dy(ch.x,ch.y);
+    d.style.cssText='left:'+ch.x+'px;top:'+y+'px;width:'+ch.w+'px;height:'+h+'px;background:'+ch.c+';border-color:'+ch.c;
+    wrap.appendChild(d); });
   (P.tags||[]).forEach(t=>{ const d=document.createElement('div'); d.className='s3-tag';
     d.style.cssText='position:absolute;left:'+t.x+'px;top:'+(t.y+dy(t.x,t.y))+'px;font-size:12px;font-weight:900;color:'+t.c+';background:#fff;border:1.5px solid '+t.c+';border-radius:6px;padding:0 5px;line-height:18px'; d.textContent=t.lbl; wrap.appendChild(d); });
   P.cadres.forEach(f=>{
@@ -50283,7 +50347,8 @@ function renderSalle2(area){
     s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+(p.y+dy(p.x,p.y))+'px;left:'+p.x+'px;';
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
     _applyGenderColor(s, name);
-    if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
+    if(p.integre) s.classList.add('s3-integre');   // V11.6.36 — place sans cadre, sur la table en L
+    else if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
     wrap.appendChild(s);
   });
   area.appendChild(wrap);
