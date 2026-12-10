@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.40';
+const APP_VERSION = 'v11.6.41';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -50252,6 +50252,104 @@ function _s3PlacementL(G, Hs, o, TW, X, Y, C){
   (G.centre||[]).forEach(i=>{ const p=G.posT[i]; places.push({idx:i, x:X(p[0]), y:Y(p[1]), w:TW, h:Hs, br:'var(--r2)', c:'', allee:!G.centreAuto}); bas=Math.max(bas, Y(p[1]+1)); });
   return {w:X(G.CMT)+10, h:bas+8, places, cadres:[], tables:[], tablesL, chaises, tags};
 }
+/* ═══ V11.6.41 — SUJETS A / B D'UNE ÉVALUATION (demande du 10/12) ═══
+   Cours avec une évaluation prévue (ou plan d'évaluation en cours de modification), salles 2 et 3 :
+   bouton « 📝 Sujets » au-dessus du plan. Allumé, chaque élève présent reçoit sur sa place la lettre de
+   son sujet et le plan affiche les totaux (A, B, adapté, aménagé). Recalculé à chaque rendu (placement,
+   absences). Règles de Nj : table en L à 3 → 2 A + 1 B ; à 2 → A + B ; seul → A ; tables isolées
+   (allée, volantes de la salle 2) → A, B, A, B… dans l'ordre. Plus généralement, à chaque table les
+   élèves à sujet classique alternent A, B, A… dans l'ordre des places voisines (donc A = moitié arrondie
+   au-dessus). Sujet adapté : évaluation adaptée cochée, sinon PPS / ULIS ; aménagé : évaluation aménagée
+   cochée, sinon PAP / PPRE. Ces élèves ne prennent ni A ni B. Absents : aucun sujet. */
+/** Rotation d'un tour de table (4 places en cercle) : on part juste après une place sans sujet classique,
+    pour que les élèves restants forment une chaîne de voisins. Pure. */
+function _sujTourner(ring, ok){
+  const j=ring.findIndex(i=>!ok(i)); if(j<0) return ring.slice();
+  return ring.slice(j+1).concat(ring.slice(0, j+1));
+}
+/** Ordre des places : une chaîne de voisins par table / îlot, et la suite des places isolées. Pure. */
+function _sujChaines(l, seats, ok){
+  const G=S2_GEO[l]; if(!G) return null; seats=seats||[];
+  const occ=(i)=>!!seats[i], tables=[], isoles=[];
+  if(G.s3){
+    (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return; const d=u.idx;
+      if(G.centreAuto){ tables.push([d[0], d[1], d[2]]); return; }   // Classique 3 : poste, petit côté, grand côté
+      const k=(G.volEq||[]).indexOf(u.eq), iv=k>=0 ? G.volantes[k] : null, pcA=d[0], pcB=d[1], pe=d[2], gr=d[3];
+      if(iv!=null && occ(iv) && occ(gr)){ tables.push([pe, pcA, pcB, iv, gr]); return; }   // 5 places : 3, 1, 2, 4, 5
+      const x8=(iv!=null && occ(iv) && !occ(gr)) ? iv : gr;   // un seul élève au grand côté : en 8
+      tables.push(_sujTourner([pcA, pe, x8, pcB], ok)); });
+    (G.centre||[]).forEach(i=>isoles.push(i));
+    return {tables, isoles};
+  }
+  (G.tables||[]).forEach(t=>{ if(t.idx.length>1) tables.push(t.idx.slice()); else isoles.push(t.idx[0]); });
+  (G.ilots||[]).forEach(il=>{ const d=il.idx; tables.push(_sujTourner([d[0], d[1], d[3], d[2]], ok)); });
+  (G.volantes||[]).forEach(i=>isoles.push(i)); (G.centre||[]).forEach(i=>isoles.push(i));
+  return {tables, isoles};
+}
+/** Sujets du plan. infoOf(uid) → {absent, version:'classique'|'adaptee'|'amenagee'}.
+    Rend {par:{idx:'A'|'B'|'adaptee'|'amenagee'}, n:{A, B, adaptee, amenagee}} ou null (disposition inconnue). Pure. */
+function _sujCalcul(l, seats, infoOf){
+  seats=seats||[]; const V={};
+  seats.forEach((u,i)=>{ if(!u) return; const f=infoOf(u)||{}; if(f.absent) return; V[i]=f.version||'classique'; });
+  const ok=(i)=>V[i]==='classique', C=_sujChaines(l, seats, ok); if(!C) return null;
+  const par={}, n={A:0, B:0, adaptee:0, amenagee:0};
+  Object.keys(V).forEach(i=>{ if(V[i]!=='classique'){ par[i]=V[i]; n[V[i]]++; } });
+  const pose=(i, k)=>{ const x=(k%2) ? 'B' : 'A'; par[i]=x; n[x]++; };
+  C.tables.forEach(ch=>{ let k=0; ch.forEach(i=>{ if(ok(i) && par[i]==null) pose(i, k++); }); });
+  let k=0; C.isoles.forEach(i=>{ if(ok(i) && par[i]==null) pose(i, k++); });
+  Object.keys(V).forEach(i=>{ if(ok(i) && par[i]==null) pose(i, 0); });   // filet : place hors géométrie
+  return {par, n};
+}
+/** Version du sujet d'après la fiche EBEP. Pure. */
+function _sujVersionFiche(f){
+  if(!f) return 'classique';
+  if(f.evalAdaptee) return 'adaptee';
+  if(f.evalAmenagee) return 'amenagee';
+  const c=(Array.isArray(f.categories) && f.categories.length) ? f.categories : (f.categorie ? [f.categorie] : []);
+  if(c.indexOf('PPS')>=0 || c.indexOf('ULIS')>=0) return 'adaptee';
+  if(c.indexOf('PAP')>=0 || c.indexOf('PPRE')>=0) return 'amenagee';
+  return 'classique';
+}
+function _sujInfo(uid){
+  const cls=(typeof _besoinScopeClsFor==='function') ? _besoinScopeClsFor(uid) : curCls;
+  const f=((S.besoinsEleves||{})[cls]||{})[uid];
+  const abs=!!(typeof curSlotKey!=='undefined' && curSlotKey && getStatutKeys(uid).indexOf('absent')>=0);
+  return {absent:abs, version:_sujVersionFiche(f)};
+}
+/** Le bouton est proposé : salle 2 ou 3, cours avec évaluation prévue, ou plan d'évaluation en modification. */
+function _sujDispo(){
+  if(typeof layout==='undefined' || !_s2Est(layout)) return false;
+  if(typeof _peEdition==='function' && _peEdition()) return true;
+  if(typeof curSlotKey==='undefined' || !curSlotKey || !curCls) return false;
+  return !!_peEvalDuCours(curSlotKey, curCls);
+}
+function _sujActif(){ return _sujDispo() && !!(S.reglages && S.reglages.sujetsAB); }
+function _sujBasculer(){ if(!S.reglages) S.reglages={}; S.reglages.sujetsAB=!S.reglages.sujetsAB; saveS(); renderApp(); }
+const SUJ_STYLE={A:['A','#1D4ED8'], B:['B','#C2410C'], adaptee:['Adapté','#7C3AED'], amenagee:['Aménagé','#0F766E']};
+/** Lettre du sujet sur la place (createElement). */
+function _sujBadge(seat, v){
+  const st=SUJ_STYLE[v]; if(!seat || !st) return;
+  const b=document.createElement('span'); b.className='seat-sujet seat-sujet-'+v; b.textContent=st[0];
+  b.title=v==='A' || v==='B' ? 'Sujet '+v : 'Sujet '+st[0].toLowerCase();
+  b.style.cssText='position:absolute;top:-9px;left:6px;z-index:4;padding:0 6px;border-radius:8px;box-shadow:0 0 0 1.5px #fff;background:'+st[1]+';color:#fff;font-size:11px;font-weight:900;line-height:16px;pointer-events:none;white-space:nowrap';
+  seat.appendChild(b);
+}
+/** Bouton et totaux au-dessus du plan (createElement). R = _sujCalcul ou null. */
+function _sujBarre(coin, R){
+  if(!_sujDispo()) return;
+  const on=!!R, box=document.createElement('div'); box.id='suj-barre';
+  box.style.cssText='position:absolute;right:0;top:-27px;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:var(--tx2)';
+  const b=document.createElement('button'); b.type='button'; b.id='suj-bouton'; b.setAttribute('aria-pressed', String(on));
+  b.textContent=on ? '📝 Sujets ✓' : '📝 Sujets A / B';
+  b.title='Évaluation : affiche sur chaque place le sujet à distribuer (A, B, adapté, aménagé) et les totaux. Recalculé quand les élèves bougent.';
+  b.style.cssText='padding:2px 9px;border-radius:6px;font:inherit;font-weight:800;cursor:pointer;border:1.5px solid #4C1D95;'+(on ? 'background:#4C1D95;color:#fff' : 'background:var(--sur);color:#4C1D95');
+  b.onclick=()=>_sujBasculer(); box.appendChild(b);
+  if(on) ['A','B','adaptee','amenagee'].forEach(k=>{ const st=SUJ_STYLE[k], n=R.n[k]||0; if(!n && (k==='adaptee' || k==='amenagee')) return;
+    const p=document.createElement('span'); p.className='suj-total'; p.dataset.sujet=k;
+    p.style.cssText='display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:6px;background:'+st[1]+';color:#fff;font-weight:800;white-space:nowrap';
+    p.textContent=(k==='A' || k==='B' ? 'Sujet '+k : st[0])+' : '+n; box.appendChild(p); });
+  coin.appendChild(box);
+}
 /** V11.6.24 — Salles 2 et 3 : hauteur COMMUNE des tuiles, sans les lignes de statuts.
     V11.6.25 — seule la tuile de l'élève qui a des statuts grandit (de la différence seatHeight − hauteur commune). */
 function _s2HauteurTuile(name){
@@ -50326,6 +50424,8 @@ function renderSalle2(area){
     const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
     tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
+  const SUJ=_sujActif() ? _sujCalcul(lay, seats, _sujInfo) : null;   // V11.6.41 — sujets A / B d'une évaluation
+  try{ _sujBarre(coin, SUJ); }catch(e){}
   coin.appendChild(bar); area.appendChild(coin);   // V11.6.24 — plus de barre au-dessus du plan
   // V11.6.27 — tuiles agrandies par des statuts : ce qui est dessous (dans la même zone) descend
   const plus={}; P.places.forEach(p=>{ const nm=seats[p.idx]; if(nm){ const v=Math.max(0, seatHeight(nm)-_s2HauteurTuile(nm)); if(v) plus[p.idx]=v; } });
@@ -50371,6 +50471,7 @@ function renderSalle2(area){
     s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+(p.y+dy(p.x,p.y))+'px;left:'+p.x+'px;';
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
     _applyGenderColor(s, name);
+    if(SUJ && name && SUJ.par[p.idx]) _sujBadge(s, SUJ.par[p.idx]);   // V11.6.41
     if(p.integre) s.classList.add('s3-integre');   // V11.6.36 — place sans cadre, sur la table en L
     else if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
     wrap.appendChild(s);
