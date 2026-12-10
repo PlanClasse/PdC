@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.39';
+const APP_VERSION = 'v11.6.40';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -64848,16 +64848,17 @@ function _evlImportTexte(txt){
       if(!ok || !Object.keys(q).length) out.erreurs.push({ligne:n, msg:'Poids : « Poids CODE : Q1 40, Q2 60 »'}); else out.poids.push({comp:m[1].trim(), q, ligne:n}); return; }
     const parts=L.split(/\s*[\t|;]\s*|\s+/).filter(Boolean);
     const nom=parts[0], max=_evlTexteNombre(parts[1]);
-    if(!nom || max==null || parts.length<3){ out.erreurs.push({ligne:n, msg:'Ligne non comprise : « '+L.slice(0,40)+' » (attendu : Q1  2  SFC 14.1)'}); return; }
+    if(!nom || max==null){ out.erreurs.push({ligne:n, msg:'Ligne non comprise : « '+L.slice(0,40)+' » (attendu : Q1  2  SFC 14.1)'}); return; }
     if(!(max>0)){ out.erreurs.push({ligne:n, msg:nom+' : points supérieurs à 0'}); return; }
     if(vus.has(nom.toLowerCase())){ out.erreurs.push({ligne:n, msg:nom+' : question en double'}); return; }
     vus.add(nom.toLowerCase());
     let reste=L.slice(L.indexOf(parts[1], L.indexOf(nom)+nom.length)+parts[1].length).replace(/^\s*[\t|;]?\s*/,''), l='';
     const dp=reste.indexOf(':'); if(dp>=0){ l=reste.slice(dp+1).trim(); reste=reste.slice(0, dp); }
     const comps=reste.split(/\s*[,+\t|;]\s*/).map(x=>x.trim()).filter(Boolean);
-    if(!comps.length){ out.erreurs.push({ligne:n, msg:nom+' : au moins une compétence'}); return; }
+    // V11.6.40 — question sans compétence (« Lang  1 ») : compte dans le total, pour aucun niveau
     out.questions.push({nom, max, comps, l, ligne:n}); });
   if(!out.questions.length && !out.erreurs.length) out.erreurs.push({ligne:0, msg:'Aucune question'});
+  if(out.questions.length && !out.questions.some(q=>q.comps.length)) out.erreurs.push({ligne:0, msg:'Au moins une question rattachée à une compétence'});
   out.poids.forEach(P=>Object.keys(P.q).forEach(qn=>{ if(!out.questions.some(q=>q.nom.toLowerCase()===qn)) out.erreurs.push({ligne:P.ligne, msg:'Poids : question « '+qn+' » inconnue'}); }));
   return out;
 }
@@ -64900,7 +64901,7 @@ function _evlRendreImport(corps){
   hd.appendChild(_evlBtn('‹ Toutes les grilles','border:2px solid #111418', ()=>{ _evl.importTxt=false; _evlRendre(); }));
   hd.appendChild(_evlEl('b','font-size:18px','📋 Nouvelle grille depuis un texte'));
   const ex='Évaluation : Chaîne d’information\nNiveau : 3e\nSeuils : 25 50 80\n\nQ1   2    SFC 14.1\nQ2   1,5  SFC 14.2\nQ3a  2    SFC 14.1\nQ3b  1    SFC 13.2\nQ4   2    SFC 14.2\nQ5   3    SFC 13.2 : Convertir une mesure\nQ6   2    SFC 13.1\nQ7   4    OST 32\nQ8   2    OST 12 (4e)\n\nPoids SFC 13.2 : Q3b 40, Q5 60\nOrdre : OST 32, SFC 13.1, SFC 13.2, SFC 14.1, SFC 14.2, OST 12 (4e)';
-  z.appendChild(_evlEl('div','font-size:13.5px;color:var(--tx2);margin-bottom:8px','Une ligne par question : nom, points, compétence(s) séparées par des virgules, puis « : intitulé » si besoin. Tabulations, | et ; acceptés (tableau copié depuis Word ou Excel). « Poids » est facultatif : sans lui, chaque question compte au prorata de ses points. « Ordre » (facultatif) range les compétences de la grille comme dans le tableau de bilan du document ; sans lui, elles suivent l’ordre des questions. La note est la somme des points.'));
+  z.appendChild(_evlEl('div','font-size:13.5px;color:var(--tx2);margin-bottom:8px','Une ligne par question : nom, points, compétence(s) séparées par des virgules, puis « : intitulé » si besoin. Sans compétence (ex. « Lang  1 ») : la question compte seulement dans la note. Tabulations, | et ; acceptés (tableau copié depuis Word ou Excel). « Poids » est facultatif : sans lui, chaque question compte au prorata de ses points. « Ordre » (facultatif) range les compétences de la grille comme dans le tableau de bilan du document ; sans lui, elles suivent l’ordre des questions. La note est la somme des points.'));
   const row=_evlEl('div','display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px'); z.appendChild(row);
   const ta=_evlEl('textarea','width:100%;box-sizing:border-box;min-height:340px;font:14px/1.55 "DM Mono",Consolas,monospace;padding:10px;border:2px solid #8A9099;border-radius:10px;background:var(--sur);color:var(--tx)'); ta.id='evl-import-texte'; ta.placeholder=ex; ta.value=_evl.importVal||''; row.appendChild(ta);
   const ap=_evlEl('div','min-width:0'); ap.id='evl-import-apercu'; row.appendChild(ap);
@@ -64921,6 +64922,7 @@ function _evlRendreImport(corps){
         const a=_evlEl('td','padding:5px 6px;border-bottom:1px solid #C9CDD3;vertical-align:top'); a.appendChild(_evlEl('b','color:#0F766E', c.compId)); if(c.lib) a.appendChild(_evlEl('div','font-size:12px;color:var(--tx2)', c.lib)); tr.appendChild(a);
         const sw=Qs.reduce((s,q)=>s+_evlPoidsQ(G.criteres, c.id, q),0);
         tr.appendChild(_evlEl('td','padding:5px 6px;border-bottom:1px solid #C9CDD3;vertical-align:top;white-space:nowrap', Qs.map(q=>q.l.split(' · ')[0]+(Qs.length>1 ? ' '+Math.round(100*_evlPoidsQ(G.criteres, c.id, q)/(sw||1))+' %' : '')).join(' · '))); });
+      const hors=G.questions.filter(q=>!q.crit.length); if(hors.length){ const h=_evlEl('div','font-size:13px;margin-top:6px'); h.id='evl-import-hors'; h.textContent='Sans compétence (comptent dans la note) : '+hors.map(q=>q.l.split(' · ')[0]+' ('+_evlFmt(q.max)+' pt)').join(' · '); ap.appendChild(h); }
       ap.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-top:6px', 'Seuils : '+G.seuils.join(' / ')+' %'+(G.expertManuel ? ' · niveau Dépassé jamais calculé : à cocher soi-même' : ' · niveau Dépassé calculé'))); }
     else if(lu.questions.length) ap.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-top:8px', lu.questions.length+' question(s) lue(s) ; corriger les lignes en rouge.'));
     creer.disabled=!G; creer.style.opacity=G ? '1' : '.5'; };
