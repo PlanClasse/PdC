@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.46';
+const APP_VERSION = 'v11.6.48';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -8603,6 +8603,86 @@ function _partRetirerOrphelines(){
   return n;
 }
 
+/* V11.6.48 — PURGE TAF (mémo §5.7 et §5.8). Pure sur `etat` (modifié sur place),
+   renvoie le bilan {legacy, repris, tnf}. Idempotente : passe à chaque démarrage,
+   ce qui rattrape aussi un élément ancien ramené par la synchro d'un appareil resté
+   sur une version antérieure.
+   1. Les éléments libres `taf-verif` (« stratégie A » : un 📌 posé au cours suivant à
+      l'enregistrement) font doublon avec S.tafVerifs depuis v35 ; on n'en crée plus.
+      Ceux qui restent sont retirés du planning. Si aucune vérification moderne ne
+      couvre le même TAF (même cours d'origine, même classe, même numéro, tout
+      groupe), il est d'abord REPRIS en vérification moderne, au même cours cible,
+      « faite » si sa ligne était cochée : rien ne disparaît de l'écran.
+   2. S.tafCoches / S.tafFaits (« non fait » / « fait » par élève) d'un cours d'une
+      année scolaire passée (avant le 1er août) : retirés, comme leurs voisins le sont
+      au changement d'année.
+   Tout ce qui est retiré est COPIÉ dans etat.tafPurge (archive datée) : rien n'est
+   perdu, une restauration reste possible à la main. */
+function _tafRentree(jour){
+  const y=+String(jour||'').slice(0,4), m=+String(jour||'').slice(5,7);
+  if(!y || !m) return '';
+  return (m>=8 ? y : y-1)+'-08-01';
+}
+function _tafPurgerHerites(etat, jour){
+  const res={legacy:0, repris:0, tnf:0};
+  if(!etat || typeof etat!=='object') return res;
+  const arch={freeItems:[], tafCoches:{}, tafFaits:{}};
+  const M=etat.edtProgMapping || {};
+  const TV=etat.tafVerifs || {};
+  const SC=etat.seanceCoches || {};
+  const bas=(x)=>String(x==null?'':x).toLowerCase();
+  Object.keys(M).forEach(mk=>{
+    const e=M[mk];
+    if(!e || !Array.isArray(e.freeItems) || !e.freeItems.some(fi=>fi && fi.type==='taf-verif')) return;
+    const i=mk.indexOf('|'); const cible=i<0 ? mk : mk.slice(0,i), cls=i<0 ? '' : mk.slice(i+1);
+    const partis=e.freeItems.filter(fi=>fi && fi.type==='taf-verif');
+    partis.forEach(fi=>{
+      res.legacy++;
+      const src=fi.sourceSlot, idx=Number(fi.sourceIndex);
+      if(!src || !Number.isInteger(idx) || idx<0 || !cls) return;
+      const couvert=Object.keys(TV).some(k=>{ const q=k.split('|');
+        return q.length===4 && q[0]===src && bas(q[1])===bas(cls) && Number(q[3])===idx; });
+      if(couvert) return;
+      const coche=Object.keys(SC).some(bk=>{ const q=bk.split('|');
+        return q[0]===cible && bas(q[1])===bas(cls) && SC[bk] && SC[bk]['fi_'+fi.id]===true; });
+      const lib=String(fi.label||'').replace(/^\s*✓\s*Vérif\.\s*TAF\s*:\s*/,'').trim();
+      TV[src+'|'+cls+'||'+idx]={verifSlotKeys:[cible], verifPreset:null, manualSlot:false,
+        status:coche ? 'done' : 'pending', reportHistory:coche ? [cible] : [], label:lib,
+        ts:Date.now(), reprisDe:'taf-verif'};
+      res.repris++;
+    });
+    arch.freeItems.push({mapKey:mk, items:JSON.parse(JSON.stringify(partis))});
+    e.freeItems=e.freeItems.filter(fi=>!(fi && fi.type==='taf-verif'));
+  });
+  if(res.repris) etat.tafVerifs=TV;
+  const rentree=_tafRentree(jour);
+  if(rentree) ['tafCoches','tafFaits'].forEach(m=>{
+    const X=etat[m]; if(!X || typeof X!=='object') return;
+    Object.keys(X).forEach(k=>{
+      const d=String(k.split('|')[2]||'').slice(0,10);
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || d>=rentree) return;
+      arch[m][k]=X[k]; delete X[k]; res.tnf++;
+    });
+  });
+  if(res.legacy || res.tnf){
+    const A=(etat.tafPurge && typeof etat.tafPurge==='object') ? etat.tafPurge : {};
+    A.date=jour || A.date || '';
+    A.freeItems=(Array.isArray(A.freeItems) ? A.freeItems : []).concat(arch.freeItems);
+    A.tafCoches=Object.assign({}, A.tafCoches||{}, arch.tafCoches);
+    A.tafFaits=Object.assign({}, A.tafFaits||{}, arch.tafFaits);
+    etat.tafPurge=A;
+  }
+  return res;
+}
+function _tafPurgeDemarrage(){
+  const r=_tafPurgerHerites(S, _todayStr());
+  if(r.legacy || r.tnf){
+    if(typeof invalidateLayoutCache==='function') try{ invalidateLayoutCache(); }catch(e){}
+    saveS();
+  }
+  return r;
+}
+
 function migrateModeOpDurees(){
   let changed=false;
   Object.values(S.progression||{}).forEach(seqs=>{
@@ -12107,6 +12187,8 @@ function _ytpExecuteTransition(){
     Snext.taskExecution       = {};
     Snext.rappelsTaches       = [];
     Snext.seanceCoches        = {};
+    Snext.tafCoches           = {};   // V11.6.48 (§5.8) — « non fait » / « fait » par élève : liés aux cours effacés
+    Snext.tafFaits            = {};
     Snext.planChangeDates     = {};
     Snext.evalEcrit           = {};
     Snext.suiviProg           = {};   // Q4 cadrage : effacer le suivi prog (lié aux classes)
@@ -24824,6 +24906,7 @@ function resetCourseRecordsAndPlanning(){
       S.evalComps={};
       S.seanceCoches={};
       S.tafVerifs={}; // Phase 3a v35
+      S.tafCoches={}; S.tafFaits={}; // V11.6.48 (§5.8)
       S.evalDecisions={}; // §5.31 (S24)
       S.evalVerifs={}; // §5.31 (S24)
       S.taskExecution={}; // REFACTO
@@ -38252,6 +38335,7 @@ function resetAll(){
       S.tirageHistory={};             // V11.3.77 — historique de tirage (uid d'élèves)
       S.tirageFiches={};              // V11.3.78 — fiches d'évaluation en attente
       S.delegues={};                  // V11.4.1 — délégués (uid d'élèves)
+      S.tafCoches={}; S.tafFaits={};  // V11.6.48 (§5.8) — clés par uid : les uid repartent de 0
       S.uidCounter=0;
     },
     comps:   ()=>{ const d=defaultState(); S.liveComps=d.liveComps; S.evalComps=d.evalComps; S.groupesComps=d.groupesComps; S.seanceCompsAffect=d.seanceCompsAffect; S.evalEcrit=d.evalEcrit; S.slotEvalCompPlans=d.slotEvalCompPlans; S.compsAffectations=d.compsAffectations; S.customComps=d.customComps; S.customConns=d.customConns; S.groupeCompsParCls=d.groupeCompsParCls; },
@@ -38260,6 +38344,7 @@ function resetAll(){
       S.seanceCoches={}; S.seanceTaskStateCache={}; S.rappelsTaches=[];
       S.seanceContentDraft={}; // V020-v181.4.15 — brouillon textareas modal séance
       S.tafVerifs={}; // Phase 3a v35
+      S.tafCoches={}; S.tafFaits={}; // V11.6.48 (§5.8) — TAF non faits / faits par élève
       S.evalDecisions={}; S.evalVerifs={}; // §5.31 (S24)
       S.planningAdjustments=[]; S.pendingPlanningAlerts=[]; S.planningAdjustmentsReviewedKeys={};
       S.taskExecution={}; // REFACTO
@@ -55030,33 +55115,17 @@ function openSaveSeance(){
     });
     // ── Fin pré-calcul Fix R3 ───────────────────────────────────────────────────
 
-    // ── v11.3.26 (§4.12) : pré-calcul du dédoublonnage legacy ↔ S.tafVerifs ────
-    // Deux mécanismes décrivent la même vérification de TAF :
-    //   (legacy) un freeItem type 'taf-verif' injecté au cours suivant à
-    //            l'enregistrement de la séance (« stratégie A », v181) ;
-    //   (moderne) une entrée S.tafVerifs (Phase 3a v35 → 3c v37), affichée plus bas
-    //            dans la section « TAFs à vérifier ici » avec Fait / Annuler / Reporter.
-    // Décision (session TafVérif) : le moderne fait autorité à l'affichage. Le legacy
-    // n'est masqué que lorsqu'une entrée moderne couvre EXACTEMENT le même couple
-    // (slot d'origine, index de TAF) — rapprochement structurel, jamais par libellé.
-    // Un TAF sans entrée moderne (jamais coché, vérif supprimée…) reste donc visible :
-    // aucune disparition silencieuse possible.
-    const _tvCoveredByModern=new Set();
-    try{
-      ((typeof getTafVerifsForTargetSlot==='function')
-        ? getTafVerifsForTargetSlot(slotKey, curCls) : [])
-        .forEach(({slotOrigineK, tafIdx})=>{ _tvCoveredByModern.add(slotOrigineK+'#'+tafIdx); });
-    }catch(e){ /* tolérant : sans couverture, on retombe sur l'affichage historique */ }
+    // V11.6.48 — les 📌 taf-verif hérités sont purgés au démarrage (_tafPurgeDemarrage) ;
+    // la vérification d'un TAF ne s'affiche plus que par S.tafVerifs (« TAFs à vérifier ici »).
 
-    // 0. Reporter/partiel/taf-verif (en premier)
+    // 0. Reporter/partiel (en premier)
     // Fix R3A : sauter les reporters mo_* déjà couverts par le layout engine (section 1)
     (entry4.freeItems||[]).filter(fi=>{
-      if(fi.type!=='reporter'&&fi.type!=='taf-verif') return false;
+      if(fi.type!=='reporter') return false;
       // V11.3.65 — lot B : après la bascule, un report n'est plus imposé ; il est
       // proposé dans « Saisir mes cours », et n'entre ici que repris en ligne.
       if(fi.type==='reporter' && typeof _sdcApresBascule==='function' && _sdcApresBascule(String(slotKey).slice(0,10), curCls)) return false;
       if(fi.adjustmentKey&&_layoutMoKeys.has(fi.adjustmentKey)) return false; // doublon layout
-      if(fi.type==='taf-verif'&&_tvCoveredByModern.has(fi.sourceSlot+'#'+fi.sourceIndex)) return false;
       return true;
     }).forEach(fi=>{
       items.push({key:'fi_'+fi.id, icon:fi.icon||'↩', label:fi.label, checked:!!coches2['fi_'+fi.id], source:'free', fi, duree:fi.duree||0, isReporter:true});
@@ -56935,26 +57004,8 @@ function openSaveSeance(){
       plan:_planExport
     });
 
-    // ── Injection vérification TAF au cours suivant (stratégie A) ──
-    if(tafs.length){
-      const nextSlotTaf=getNextSlot(curCls, slotKey);
-      if(nextSlotTaf){
-        const mapKeyTaf=nextSlotTaf.slotKey+'|'+curCls;
-        const entryTaf=getMapEntry(mapKeyTaf);
-        tafs.forEach((tafTxt,ti)=>{
-          const alreadyThere=(entryTaf.freeItems||[]).some(fi=>fi.type==='taf-verif'&&fi.sourceSlot===slotKey&&fi.sourceIndex===ti);
-          if(!alreadyThere){
-            entryTaf.freeItems.push({
-              id:'tv_'+Date.now()+'_'+Math.random().toString(36).slice(2,5),
-              label:'✓ Vérif. TAF : '+tafTxt.slice(0,35)+(tafTxt.length>35?'…':''),
-              icon:'📌', type:'taf-verif', duree:0, sourceSlot:slotKey, sourceIndex:ti, suiviSynthese:false
-            });
-          }
-        });
-        S.edtProgMapping[mapKeyTaf]=entryTaf;
-        saveS();
-      }
-    }
+    // V11.6.48 — plus d'injection « stratégie A » (📌 taf-verif au cours suivant) :
+    // la vérification du TAF vit dans S.tafVerifs (auto-cochage plus haut). Mémo §5.7.
     // V035-V11.3.32 (lot 2) — Le plan temporaire a rempli son office : il est
     // dans la séance ET dans la trace TXT. On le purge, et le plan habituel
     // redevient le plan actif IMMÉDIATEMENT (fiche §5.1).
@@ -66136,7 +66187,7 @@ function openFicheRetour(evId){
   const ev=_evlListe().find(e=>e.id===evId); if(!ev) return;
   if(_fr.evId!==evId) _fr={evId, vue:'apercu', lot:false, exclus:{}, choisir:false};
   _frStyle(); let ov=document.getElementById('fr-modal'); if(ov) ov.remove();
-  ov=_evlEl('div','position:fixed;inset:0;z-index:486;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='fr-modal';
+  ov=_evlEl('div','position:fixed;inset:0;z-index:486;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:1vh 1vw'); ov.id='fr-modal';
   const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); _evlSauver(ev); };
   const esc=(e)=>{ if(e.key==='Escape' && document.getElementById('fr-modal')){ e.stopPropagation(); e.preventDefault(); fermer(); } };
   document.addEventListener('keydown', esc, true);
@@ -66144,8 +66195,8 @@ function openFicheRetour(evId){
   document.body.appendChild(ov);
   const lot=ev.lot ? _evlListe().filter(e=>e.lot===ev.lot) : [ev];
   const rendre=()=>{ ov.textContent=''; const o=_frOpts(), items=_frItems(ev);
-    const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1150px,100%);height:min(860px,94vh);display:flex;overflow:hidden'); ov.appendChild(box);
-    const cote=_evlEl('div','width:320px;flex-shrink:0;padding:14px;border-right:1px solid var(--brd);overflow:auto'); box.appendChild(cote);
+    const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1500px,98vw);height:96vh;display:flex;overflow:hidden'); box.id='fr-box'; ov.appendChild(box);   // V11.6.47 — fenêtre presque plein écran
+    const cote=_evlEl('div','width:340px;flex-shrink:0;padding:14px;border-right:1px solid var(--brd);overflow:auto'); box.appendChild(cote);
     const hd=_evlEl('div','display:flex;align-items:center;gap:6px'); cote.appendChild(hd);
     hd.appendChild(_evlEl('div','font-family:Georgia,serif;font-size:19px;flex:1','🧾 Fiches retour'));
     hd.appendChild(_evlBtn('✕','padding:2px 9px;min-height:26px', fermer, 'Fermer (Échap)'));
@@ -66177,22 +66228,24 @@ function openFicheRetour(evId){
     if(_fr.vue==='phr') return _frVuePhrases(droite, rendre);
     if(!items.length){ droite.appendChild(_evlEl('div','color:var(--tx3)','Aucun élève choisi.')); return; }
     const P=_frPagesEl([{ev:items[0].ev, g:items[0].g, uids:items[0].uids.slice(0, o.parPage)}], o);
-    const sc=0.62, w=_evlEl('div','width:'+Math.round(718*sc)+'px;height:'+Math.round(1040*sc)+'px;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.18);background:#fff;overflow:hidden'); w.id='fr-apercu'; droite.appendChild(w);
+    const sc=_frEchelle(window.innerWidth, window.innerHeight), w=_evlEl('div','width:'+Math.round(718*sc)+'px;height:'+Math.round(1040*sc)+'px;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.18);background:#fff;overflow:hidden'); w.id='fr-apercu'; droite.appendChild(w);
     const inner=_evlEl('div','transform:scale('+sc+');transform-origin:0 0;width:19cm;padding:0'); w.appendChild(inner); inner.appendChild(P[0]);
     droite.appendChild(_evlEl('div','text-align:center;font-size:12px;color:var(--tx3);margin-top:8px','Aperçu de la 1re feuille · '+nPages+' feuille'+(nPages>1?'s':'')+' en tout'));
   };
   rendre();
 }
+/** Échelle de l'aperçu : la feuille (718 × 1040 px) tient dans la place laissée à droite. Pure. */
+function _frEchelle(W, H){ const l=Math.min(1500, W*0.98)-340-40, h=H*0.96-70; return Math.round(Math.max(0.45, Math.min(1.2, l/718, h/1040))*100)/100; }
 function _frVueCommentaires(z, items, rendre){
   z.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-bottom:6px','Proposés à partir de la note, des niveaux, des questions sans réponse et de l\'évaluation précédente. Tout est modifiable ; ↻ donne une autre formulation.'));
   const tout=_evlBtn('↺ Tout reproposer','margin-bottom:8px', ()=>{ if(!confirm('Effacer les commentaires écrits à la main sur ces fiches et reprendre les propositions ? (les commentaires 💬 de la saisie restent)')) return;
     items.forEach(it=>{ it.uids.forEach(u=>{ if(it.ev.retour && it.ev.retour[u]) delete it.ev.retour[u]; }); _evlSauver(it.ev); }); rendre(); }); z.appendChild(tout);
   items.forEach(it=>{ if(items.length>1) z.appendChild(_evlEl('div','font-weight:800;margin:10px 0 2px', String(it.ev.cls).toUpperCase()));
     it.uids.forEach(u=>{ const D=_frDonnees(it.ev, it.g, u), T=_frTexte(it.ev, it.g, u, D); const L=_evlEl('div','display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--brd)'); L.className='fr-ligne'; L.dataset.uid=u; z.appendChild(L);
-      const who=_evlEl('div','width:150px;flex-shrink:0'); L.appendChild(who); who.appendChild(_evlEl('div','font-weight:700',(D.NP.prenom+' '+D.NP.nom).trim()));
+      const who=_evlEl('div','width:180px;flex-shrink:0;font-size:14px'); L.appendChild(who); who.appendChild(_evlEl('div','font-weight:700',(D.NP.prenom+' '+D.NP.nom).trim()));
       const info=D.R.code ? D.R.code : [D.R.note!=null ? _evlFmt(D.R.note)+' / '+_evlFmt(it.ev.bareme||20) : '', D.nr ? D.nr+' NR' : ''].filter(Boolean).join(' · ');
       who.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx3)', info+(T.src==='main'?' · ✎ modifié':T.src==='com'?' · 💬 saisie':'')));
-      const ta=document.createElement('textarea'); ta.value=T.t; ta.style.cssText='flex:1;font:inherit;font-size:13px;border:1px solid var(--brd);border-radius:7px;padding:5px;min-height:56px;resize:vertical;background:var(--sur);color:var(--tx)'; L.appendChild(ta);
+      const ta=document.createElement('textarea'); ta.value=T.t; ta.style.cssText='flex:1;font:inherit;font-size:14.5px;border:1px solid var(--brd);border-radius:7px;padding:5px;min-height:56px;resize:vertical;background:var(--sur);color:var(--tx)'; L.appendChild(ta);
       ta.onchange=()=>{ const v=ta.value.trim(); it.ev.retour=it.ev.retour||{}; const x=it.ev.retour[u]=it.ev.retour[u]||{};
         if(!v || v===_frTexteGen(it.ev, it.g, u)) delete x.t; else x.t=v; if(!x.t && !x.v) delete it.ev.retour[u]; _evlSauver(it.ev); };
       const rb=_evlBtn('↻','padding:2px 9px', ()=>{ it.ev.retour=it.ev.retour||{}; const x=it.ev.retour[u]=it.ev.retour[u]||{}; delete x.t; x.v=(Number(x.v)||0)+1; _evlSauver(it.ev); rendre(); }, 'Autre formulation (remplace le texte écrit à la main)'); rb.className='fr-autre'; L.appendChild(rb); }); });
@@ -78253,6 +78306,7 @@ _migrationProtegee('_migrerContenuPrevu', _migrerContenuPrevu); // V11.3.101 —
 _migrationProtegee('_sdcRestaurerEntreesPerdues', _sdcRestaurerEntreesPerdues); // V11.4.27 — entrées effacées par le modal sans séance → rétablies
 _migrationProtegee('_migrerExecSynthese', _migrerExecSynthese); // V11.4.12 — libellés + avance sur séances secondaires
 _migrationProtegee('_partRetirerOrphelines', _partRetirerOrphelines);
+_migrationProtegee('_tafPurgeDemarrage', _tafPurgeDemarrage); // V11.6.48 — purge TAF : 📌 taf-verif hérités, TNF des années passées (archivés dans S.tafPurge)
 _migrationProtegee('_bibAssurerTout', _bibAssurerTout); // V11.4.47 — identifiants permanents des lignes de la bibliothèque // V11.4.29 — 7 ✋ du 07/09 d'élèves hors liste, retirées (datées)
 try{ _vivCache=_vivEmpreinte(S); }catch(e){}   // V11.4.13 — référence des données vivantes (rien n'est daté au chargement)
 if(window._migrationsEchouees && window._migrationsEchouees.length){
