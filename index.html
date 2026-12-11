@@ -4912,7 +4912,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.41';
+const APP_VERSION = 'v11.6.43';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -12982,6 +12982,9 @@ function _peAutoActiver(){
   const ev=_peEvalDuCours(curSlotKey, curCls); if(!ev) return false;
   _peAppliquer(curSlotKey, ev); try{ saveS(); }catch(e){} return true;
 }
+/** V11.6.42 — Mode évaluation : la copie du plan (créée à la première lecture, EBEP regroupés compris) est
+    enregistrée tout de suite, sans attendre un déplacement. Différé : la lecture a lieu pendant le rendu. */
+function _peSauverCopie(){ if(typeof saveS!=='function') return; const f=()=>{ try{ saveS(); }catch(e){} }; if(typeof setTimeout==='function') setTimeout(f, 0); else f(); }
 /* Cle complete, ou null si le plan temporaire ne s'applique pas ici. */
 function _tempPlanKey(){
   const k=_ptEntreeCle(); if(!k) return null;
@@ -12992,7 +12995,7 @@ function _tempPlanKey(){
 function _tempSeatsFor(permFn){
   if(typeof _peEdition==='function' && _peEdition()){   // V11.5.92 — édition du plan d'évaluation
     const sc=_tempScopeKey(); if(sc){ const P=_peStore(), E=P[sc]=P[sc]||{layouts:{}}; if(!E.layouts) E.layouts={};
-      let s=E.layouts[layout]; if(!Array.isArray(s)){ let base=null; try{ base=(typeof permFn==='function')?permFn():null; }catch(err){ base=null; } if(!Array.isArray(base)) return null; s=E.layouts[layout]=base.slice();
+      let s=E.layouts[layout]; if(!Array.isArray(s)){ let base=null; try{ base=(typeof permFn==='function')?permFn():null; }catch(err){ base=null; } if(!Array.isArray(base)) return null; s=E.layouts[layout]=base.slice(); if(typeof _peSauverCopie==='function') _peSauverCopie();   // V11.6.42 — copie enregistrée tout de suite
         if(layout==='classic2' && typeof _peRegrouperEbep==='function'){ try{ const eb=_peEbepDuScope(), r=_peRegrouperEbep(s, layout, eb.A, eb.B);   // V11.5.98 — EBEP regroupés à la création
           if(r.n){ s=E.layouts[layout]=r.seats; setTimeout(()=>{ try{ showDropToast('🎯 Plan d’évaluation : '+r.n+' élève'+(r.n>1?'s':'')+' EBEP regroupé'+(r.n>1?'s':'')+' aux tables de devant'); }catch(e){} }, 0); } }catch(err){} } }
       return s; } }
@@ -13004,6 +13007,7 @@ function _tempSeatsFor(permFn){
     try{ base=(typeof permFn==='function')?permFn():null; }catch(err){ base=null; }
     if(!Array.isArray(base)) return null;      // filet : plan permanent illisible
     s=E.layouts[layout]=base.slice();
+    if(E.source==='eval' && typeof _peSauverCopie==='function') _peSauverCopie();   // V11.6.42 — plan d'évaluation appliqué : vue copiée enregistrée
   }
   return s;
 }
@@ -13096,6 +13100,13 @@ function _buildPlanTempSnapshot(){
     }
   }
   return snap;
+}
+
+/** V11.6.43 — instantané du plan déjà rangé dans la séance enregistrée de ce créneau (ré-validation :
+ *  le plan temporaire a été effacé au premier enregistrement, il ne faut pas perdre son instantané). Pure. */
+function _planTempConserve(seances, sk){
+  const a=(seances||[]).find(s=>s && s.slotKey===sk);
+  return (a && a.planTemp) ? a.planTemp : null;
 }
 
 /* Purge du plan temporaire du contexte courant (toutes geometries confondues). V11.5.86 : dans S.plansTemp. */
@@ -38324,6 +38335,14 @@ let curGroupeId=null; // active groupe filter (null = full class)
 // null, getCls() renvoie le groupe comme objet cls-like.
 let curGrpInter=null;
 
+/** V11.6.43 — demi-groupe d'un créneau de la classe : l'unique groupe d'un créneau en demi-groupe, sinon ''. */
+function _grpDuCreneau(cls, sk){
+  if(!cls || !sk || typeof clsHasGroupes!=='function' || !clsHasGroupes(cls)) return '';
+  const sl=(buildYearSlots(cls)||[]).find(s=>s && s.slotKey===sk);
+  if(!sl || !isDemiClsSlot(sl)) return '';
+  const g=getSlotGroupes(sl)||[];
+  return (g.length===1 && S.groupes && S.groupes[g[0]] && S.groupes[g[0]].parentCls===cls) ? g[0] : '';
+}
 function openApp(cls, groupeId, slotKey){
   const first=LEVELS.find(l=>S.en[l]); if(!first)return;
   curGrpInter=null; // V035-v4b : entrée classe normale → on quitte tout scope groupe inter-classes
@@ -38332,6 +38351,11 @@ function openApp(cls, groupeId, slotKey){
   activeLv=curCls.slice(0,-1);
   curGroupeId=groupeId||null;
   curSlotKey=slotKey||null; // contexte EDT
+  // V11.6.43 — cours en demi-groupe ouvert sans groupe (Saisir mes cours › Séance, menu « Enregistrer
+  // cette séance », analyses…) : le groupe se déduit du créneau, comme depuis l'EDT. Sans cela, le plan
+  // temporaire du demi-groupe (clé cls|gid|créneau) restait introuvable : la séance s'enregistrait sans
+  // lui, et Sc.Préc. ne montrait le plan que d'un des deux demi-groupes.
+  if(!curGroupeId && curSlotKey){ try{ curGroupeId=_grpDuCreneau(curCls, curSlotKey)||null; }catch(e){} }
   document.getElementById('menu').style.display='none';
   document.getElementById('app').style.display='flex';
   sbMode='eleves'; setSbMode('eleves');
@@ -56637,6 +56661,8 @@ function openSaveSeance(){
     // séance ordinaire ne porte pas de planTemp (décision utilisateur).
     const _snapTemp=(typeof _buildPlanTempSnapshot==='function')?_buildPlanTempSnapshot():null;
     if(_snapTemp) seance.planTemp=_snapTemp;
+    else { try{ seance.planTemp=_planTempConserve(_readSeancesScoped(), slotKey); }catch(e){} }   // V11.6.43 — ré-validation : le plan déjà enregistré reste
+    if(!seance.planTemp) delete seance.planTemp;
     // V035-v181.15.27 (v5c-2a-1) : écriture scopée — bucket groupe inter-classes
     // ('grp:<gid>') si curGrpInter, sinon writeSeanceForSlot (legacy/composite cls|grp).
     _writeSeanceScoped(slotKey, seance);
