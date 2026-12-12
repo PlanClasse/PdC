@@ -4913,7 +4913,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.52';
+const APP_VERSION = 'v11.6.53';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -44619,16 +44619,23 @@ function _syncBarFormeCourante(){
 /** V11.3.85 — Décalage de la barre : à droite du volet latéral gauche du plan
  *  de classe quand il est ouvert (sinon il masque ses boutons), à 1rem sinon.
  *  `bordDroit` = bord droit du volet en px (0 = fermé ou absent). Pure. */
-function _syncBarLeft(bordDroit){
+function _syncBarLeft(bordDroit, dx, max){
   const b=Number(bordDroit)||0;
-  return b>0 ? (Math.round(b)+12)+'px' : '1rem';
+  // V11.6.53 — décalage latéral choisi à la souris / au doigt (poignée ⠿), borné à l'écran
+  const d=Number(dx)||0;
+  if(!d) return b>0 ? (Math.round(b)+12)+'px' : '1rem';
+  let x=(b>0 ? Math.round(b)+12 : 16)+d;
+  if(typeof max==='number' && isFinite(max)) x=Math.min(x, Math.max(0, max));
+  return Math.max(0, Math.round(x))+'px';
 }
+/** V11.6.53 — décalage mémorisé sur CET appareil (pas synchronisé : chaque écran a sa place). */
+function _syncBarDx(){ try{ return Number(localStorage.getItem('pc_syncBarDx'))||0; }catch(e){ return 0; } }
 function _syncBarPlacer(bar){
   bar=bar||document.getElementById('ios-sync-bar');
   if(!bar) return;
   const sb=document.getElementById('sidebar');
   const bord=(sb && sb.getClientRects().length) ? sb.getBoundingClientRect().right : 0;
-  bar.style.left=_syncBarLeft(bord);
+  bar.style.left=_syncBarLeft(bord, _syncBarDx(), (window.innerWidth||0)-(bar.offsetWidth||0)-8);
   // Suit le volet sans attendre le prochain rafraîchissement : repli (transition
   // de largeur), changement de vue (display:none → taille nulle).
   if(sb && !sb._syncObs && typeof ResizeObserver==='function'){
@@ -44667,6 +44674,30 @@ function _ensureSyncBar(){
 
     const ligne=document.createElement('div');
     ligne.style.cssText='display:flex;align-items:center;gap:'+(compact?'5px':'6px');
+
+    // V11.6.53 — poignée : glisser pour déplacer la barre latéralement (elle masquait parfois
+    // ce qui est dessous) ; double-clic = revenir à gauche. Position gardée sur cet appareil.
+    const poi=document.createElement('span');
+    poi.id='ios-sync-poignee'; poi.textContent='⠿';
+    poi.title='Glisser pour déplacer (double-clic : remettre à gauche)';
+    poi.style.cssText='cursor:ew-resize;touch-action:none;user-select:none;color:var(--tx2);'
+      +'font-size:'+(compact?'15px':'18px')+';padding:0 '+(compact?'2px':'4px')+';align-self:stretch;display:flex;align-items:center';
+    poi.onpointerdown=(e)=>{
+      e.preventDefault();
+      const x0=e.clientX, d0=_syncBarDx(); let d=d0;
+      try{ poi.setPointerCapture(e.pointerId); }catch(er){}
+      bar.style.transition='none';
+      const mv=(ev)=>{ d=d0+(ev.clientX-x0); try{ localStorage.setItem('pc_syncBarDx', String(Math.round(d))); }catch(er){} _syncBarPlacer(bar); };
+      const fin=()=>{ poi.removeEventListener('pointermove', mv); poi.removeEventListener('pointerup', fin); poi.removeEventListener('pointercancel', fin);
+        bar.style.transition='left .2s'+(compact?', opacity .15s':'');
+        // borné : on mémorise la place réellement occupée, pas un décalage hors écran
+        try{ const sb=document.getElementById('sidebar'); const bord=(sb && sb.getClientRects().length) ? sb.getBoundingClientRect().right : 0;
+          const base=bord>0 ? Math.round(bord)+12 : 16; const L=bar.style.left||''; const px=/px$/.test(L) ? parseFloat(L) : base; localStorage.setItem('pc_syncBarDx', String(Math.round(px-base))); }catch(er){}
+        _syncBarPlacer(bar); };
+      poi.addEventListener('pointermove', mv); poi.addEventListener('pointerup', fin); poi.addEventListener('pointercancel', fin);
+    };
+    poi.ondblclick=()=>{ try{ localStorage.removeItem('pc_syncBarDx'); }catch(er){} _syncBarPlacer(bar); };
+    ligne.appendChild(poi);
 
     const gros=document.createElement('button');
     gros.id='ios-sync-go'; gros.className='bp';
@@ -78307,6 +78338,25 @@ function getPopupComps(){
 /* ============================================================
    EXPORT / IMPORT DONNÉES
 ============================================================ */
+/* V11.6.53 — 💾 : confirmation visible (avant : rien à l'écran, la ligne #export-status n'existe plus).
+   Message selon la destination : Dropbox (chemin), dossier choisi, téléchargement ; rien si annulé. Pure. */
+function _expMessage(res, quand){
+  if(!res || res.method==='cancel') return '';
+  const h=new Date(quand||Date.now()).toLocaleTimeString('fr-FR',{hour:'2-digit', minute:'2-digit'});
+  if(res.method==='dropbox') return '✓ Sauvegarde enregistrée dans Dropbox à '+h+' ('+String(res.path||res.filename||'').replace(/^\//,'')+')';
+  if(res.method==='directory') return '✓ Sauvegarde enregistrée dans le dossier « '+(res.dirName||'choisi')+' » à '+h+' ('+res.filename+')';
+  return '✓ Sauvegarde téléchargée à '+h+' : '+res.filename+' (dossier Téléchargements)';
+}
+/** Bandeau vert en bas, 6 s, clic pour fermer. */
+function _expConfirmer(msg){
+  if(!msg) return;
+  const old=document.getElementById('exp-confirm'); if(old) old.remove();
+  const t=document.createElement('div'); t.id='exp-confirm'; t.setAttribute('role','status'); t.textContent=msg; t.title='Cliquer pour fermer';
+  t.style.cssText='position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:9999;background:#15803D;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:min(92vw,640px);text-align:center;cursor:pointer;transition:opacity .3s';
+  t.onclick=()=>t.remove();
+  document.body.appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; setTimeout(()=>t.remove(), 350); }, 6000);
+}
 async function exportData(){
   S._lastBackupAt=Date.now(); saveS(); // V035-V11.1.5 — trace pour le compteur « dernière sauvegarde »
   const data=JSON.stringify(S, null, 2);
@@ -78316,6 +78366,7 @@ async function exportData(){
   const blob=new Blob([data],{type:'application/json'});
   const res=await saveBlobFile(blob,filename,'application/json');
   const st=document.getElementById('export-status');
+  try{ _expConfirmer(_expMessage(res, Date.now())); }catch(e){}   // V11.6.53 — confirmation visible
   if(st) st.textContent=res.method==='directory'?`✓ ${filename} enregistré dans ${res.dirName}`:`✓ ${filename} téléchargé`;
   setTimeout(()=>{ if(st) st.textContent='Télécharger un fichier de sauvegarde'; },3000);
 }
@@ -78505,16 +78556,18 @@ function _svgEl(tag, css, txt){ const e=document.createElement(tag); if(css) e.s
 
 let _svgEtat=null;   // {liste, choix:{nom, quand, lib, S}, lignes, coches:Set, voir:{perdu,diff,nouveau}, cls, per, cat, limite}
 /** Ouvre la fenêtre (z-index 450 : au-dessus de Paramètres, sous les confirmations #mbg). */
-function _svgOuvrir(){
+function _svgOuvrir(opts){
+  opts=opts||{};
   try{ closePlusMenu(); }catch(e){}
   let ov=document.getElementById('svg-ov'); if(ov) ov.remove();
-  _svgEtat={liste:null, choix:null, lignes:[], coches:new Set(), voir:{perdu:true, diff:true, nouveau:false}, cls:'', per:'tout', cat:'', limite:60};
+  _svgEtat={liste:null, choix:null, lignes:[], coches:new Set(), voir:{perdu:true, diff:true, nouveau:!!opts.conflit}, cls:'', per:'tout', cat:'', limite:60,
+    conflit:opts.conflit||null, resync:opts.resync||null, provLabel:opts.provLabel||'Dropbox'};
   ov=_svgEl('div','position:fixed;inset:0;z-index:450;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:12px');
   ov.id='svg-ov';
   ov.onclick=(e)=>{ if(e.target===ov) _svgFermer(); };   // C2 : fenêtre de consultation
   const win=_svgEl('div','background:var(--sur);color:var(--tx);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(1100px,100%);height:min(720px,100%);display:flex;flex-direction:column;overflow:hidden');
   const hd=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--brd)');
-  hd.appendChild(_svgEl('div','font-size:15px;font-weight:700;flex:1','🕰️ Explorer les sauvegardes'));
+  hd.appendChild(_svgEl('div','font-size:15px;font-weight:700;flex:1', opts.conflit ? '⚠️ Conflit : comparer '+(opts.provLabel||'Dropbox')+' et cet appareil' : '🕰️ Explorer les sauvegardes'));
   const x=_svgEl('button','border:0;background:none;font-size:18px;color:var(--tx2);cursor:pointer','✕'); x.title='Fermer'; x.onclick=_svgFermer; hd.appendChild(x);
   const bd=_svgEl('div','flex:1;display:grid;grid-template-columns:minmax(200px,270px) 1fr;min-height:0');
   const lst=_svgEl('div','border-right:1px solid var(--brd);overflow:auto;background:var(--sur2);min-height:0'); lst.id='svg-liste';
@@ -78524,6 +78577,7 @@ function _svgOuvrir(){
   ov._esc=(e)=>{ if(e.key==='Escape' && !document.querySelector('#mbg.open')) _svgFermer(); };
   document.addEventListener('keydown', ov._esc);
   _svgRendreListe(); _svgRendreMain();
+  if(opts.conflit) _svgChoisirConflit();
   _svgChargerDropbox();
 }
 function _svgFermer(){ const ov=document.getElementById('svg-ov'); if(!ov) return; if(ov._esc) document.removeEventListener('keydown', ov._esc); ov.remove(); _svgEtat=null; }
@@ -78550,6 +78604,14 @@ function _svgRendreListe(){
   inp.onchange=()=>{ const f=inp.files && inp.files[0]; inp.value=''; if(!f) return; const r=new FileReader();
     r.onload=()=>_svgChoisir({nom:f.name, quand:f.lastModified||0, lib:'fichier', texte:r.result}); r.readAsText(f); };
   src.appendChild(bD); src.appendChild(bF); src.appendChild(inp); lst.appendChild(src);
+  if(E.conflit){   // V11.6.53 — la version du cloud en conflit, en tête de liste
+    const on=!!(E.choix && E.choix.conflit);
+    const it=_svgEl('div','padding:7px 12px;cursor:pointer;border-left:3px solid '+(on ? '#C2410C' : 'transparent')+';background:'+(on ? 'rgba(234,88,12,.16)' : 'rgba(234,88,12,.06)'));
+    it.id='svg-conflit';
+    it.appendChild(_svgEl('div','font-size:12px;font-weight:700','⚠️ '+E.provLabel+' (en conflit)'));
+    it.appendChild(_svgEl('div','font-size:11px;color:var(--tx2)', 'modifié le '+(E.conflit.remoteStamp ? new Date(E.conflit.remoteStamp).toLocaleString('fr-FR',{day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '?')));
+    it.onclick=_svgChoisirConflit; lst.appendChild(it);
+  }
   const msg=(t)=>lst.appendChild(_svgEl('div','font-size:11px;color:var(--tx2);padding:6px 12px;line-height:1.45',t));
   const L=E.liste||{};
   if(L.off){ msg('Dropbox n’est pas connecté : ouvrez un fichier de sauvegarde (export 💾 ou copie de /backups).'); return; }
@@ -78579,9 +78641,9 @@ function _svgRendreListe(){
 /** Sauvegarde choisie : lecture, comparaison, perdus cochés d'office. */
 function _svgChoisir(c){
   const E=_svgEtat; if(!E) return;
-  const st=_svgLireEtat(c.texte);
+  const st=c.S ? c.S : _svgLireEtat(c.texte);
   if(!st){ E.choix={path:c.path, nom:c.nom, err:'Ce fichier ne ressemble pas à une sauvegarde PlanClasse.'}; _svgRendreListe(); _svgRendreMain(); return; }
-  E.choix={path:c.path, nom:c.nom, quand:(c.path ? c.quand : (st.syncMeta && st.syncMeta.updatedAt) || c.quand), lib:c.lib, S:st};
+  E.choix={path:c.path, nom:c.nom, quand:(c.path || c.conflit ? c.quand : (st.syncMeta && st.syncMeta.updatedAt) || c.quand), lib:c.lib, S:st, conflit:!!c.conflit};
   E.lignes=_svgComparer(st, S);
   E.coches=new Set(E.lignes.map((l,i)=>l.t==='perdu' ? i : -1).filter(i=>i>=0));
   E.limite=60;
@@ -78607,7 +78669,8 @@ function _svgRendreMain(){
   if(C.err){ vide('⚠ '+C.err); return; }
   const n={perdu:0, diff:0, nouveau:0}; E.lignes.forEach(l=>n[l.t]++);
   const bar=_svgEl('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--brd)');
-  [['perdu','⚠ Perdu depuis','rgba(220,38,38,.14)','#B91C1C'],['diff','≠ Différent','rgba(234,88,12,.14)','#C2410C'],['nouveau','+ Nouveau depuis','transparent','var(--tx2)']].forEach(([t,lib,bg,co])=>{
+  const LB=_svgLibelles(!!C.conflit, E.provLabel);
+  [['perdu',LB.perdu,'rgba(220,38,38,.14)','#B91C1C'],['diff',LB.diff,'rgba(234,88,12,.14)','#C2410C'],['nouveau',LB.nouveau,'transparent','var(--tx2)']].forEach(([t,lib,bg,co])=>{
     const ch=_svgEl('button','font-size:12px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid '+(E.voir[t] ? co : 'var(--brd)')+';background:'+(E.voir[t] ? bg : 'var(--sur)')+';color:'+co+';font-weight:'+(t==='perdu' ? 700 : 500)+';opacity:'+(E.voir[t] ? 1 : .6),
       lib+' : '+n[t]+(E.voir[t] ? '' : ' (masqué)'));
     ch.className='svg-chip'; ch.dataset.t=t; ch.title='Afficher / masquer'; ch.onclick=()=>{ E.voir[t]=!E.voir[t]; E.limite=60; _svgRendreMain(); }; bar.appendChild(ch); });
@@ -78621,11 +78684,11 @@ function _svgRendreMain(){
   main.appendChild(bar);
   const dC=C.quand ? new Date(C.quand).toLocaleString('fr-FR',{day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : C.nom;
   const colh=_svgEl('div','display:grid;grid-template-columns:22px 96px 1fr 1fr;gap:8px;padding:4px 22px;font-size:10px;color:var(--tx2);text-transform:uppercase');
-  ['','Donnée','Sauvegarde du '+dC,'Maintenant'].forEach(t=>colh.appendChild(_svgEl('span','',t)));
+  ['','Donnée',LB.colA+' du '+dC,LB.colB].forEach(t=>colh.appendChild(_svgEl('span','',t)));
   main.appendChild(colh);
   const res=_svgEl('div','flex:1;overflow:auto;padding:4px 12px;min-height:0'); res.id='svg-res';
   const V=_svgFiltrer(E);
-  if(!V.length) res.appendChild(_svgEl('div','color:var(--tx2);font-size:13px;padding:24px;text-align:center', E.lignes.length ? 'Rien à afficher avec ces filtres.' : '✓ Aucune différence : tout ce que contient cette sauvegarde est encore là.'));
+  if(!V.length) res.appendChild(_svgEl('div','color:var(--tx2);font-size:13px;padding:24px;text-align:center', E.lignes.length ? 'Rien à afficher avec ces filtres.' : LB.aucune));
   const parCours=[]; const idx={};
   V.forEach(x=>{ if(!(x.l.id in idx)){ idx[x.l.id]=parCours.length; parCours.push({l0:x.l, X:[]}); } parCours[idx[x.l.id]].X.push(x); });
   parCours.slice(0, E.limite).forEach(g=>{
@@ -78658,12 +78721,50 @@ function _svgRendreMain(){
   if(parCours.length>E.limite){ const plus=_svgEl('button','margin:8px auto;display:block;font-size:12px;padding:6px 14px','Afficher '+Math.min(60, parCours.length-E.limite)+' cours de plus (sur '+(parCours.length-E.limite)+')'); plus.className='bs'; plus.onclick=()=>{ E.limite+=60; _svgRendreMain(); }; res.appendChild(plus); }
   main.appendChild(res);
   const ft=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--brd);flex-wrap:wrap');
-  ft.appendChild(_svgEl('small','flex:1;color:var(--tx2);font-size:11.5px;min-width:200px','Une copie de l’état actuel est faite avant. Une donnée perdue complète sans rien écraser ; une ligne ≠ cochée remplace la valeur actuelle.'));
+  ft.appendChild(_svgEl('small','flex:1;color:var(--tx2);font-size:11.5px;min-width:200px', LB.pied));
   const cop=_svgEl('button','font-size:12px;padding:7px 12px','📋 Copier le rapport'); cop.className='bs'; cop.onclick=()=>_svgCopier(cop); ft.appendChild(cop);
   const nb=E.coches.size;
   const ok=_svgEl('button','font-size:13px;padding:8px 16px;border:0;border-radius:8px;font-weight:600;color:#fff;background:#16A34A;cursor:pointer;opacity:'+(nb ? 1 : .45),'↩ Réintroduire ('+nb+')');
-  ok.id='svg-ok'; ok.disabled=!nb; ok.onclick=_svgReintroduire; ft.appendChild(ok);
+  ok.id='svg-ok'; ok.disabled=!nb; ok.onclick=_svgReintroduire;
+  if(C.conflit){   // V11.6.53 — mode conflit : revenir au choix, ou garder l'appareil (+ lignes cochées reprises du cloud)
+    const rv=_svgEl('button','font-size:12px;padding:7px 12px','↩ Revenir au choix'); rv.className='bs'; rv.id='svg-revenir';
+    rv.onclick=()=>{ const cf=E.conflit; _svgFermer(); setTimeout(()=>_showConflictResolutionModal(cf), 0); }; ft.appendChild(rv);
+    ok.textContent='⬆ Garder cet appareil'+(nb ? ' (+'+nb+' de '+E.provLabel+')' : ''); ok.disabled=false; ok.style.opacity='1'; ok.onclick=_svgGarderAppareil;
+  }
+  ft.appendChild(ok);
   main.appendChild(ft);
+}
+/** V11.6.53 — libellés : sauvegarde / maintenant, ou cloud en conflit / cet appareil. Pure. */
+function _svgLibelles(conflit, prov){
+  prov=prov||'Dropbox';
+  if(!conflit) return {perdu:'⚠ Perdu depuis', diff:'≠ Différent', nouveau:'+ Nouveau depuis', colA:'Sauvegarde', colB:'Maintenant',
+    aucune:'✓ Aucune différence : tout ce que contient cette sauvegarde est encore là.',
+    pied:'Une copie de l’état actuel est faite avant. Une donnée perdue complète sans rien écraser ; une ligne ≠ cochée remplace la valeur actuelle.'};
+  return {perdu:'☁️ Seulement sur '+prov, diff:'≠ Différent', nouveau:'💻 Seulement sur cet appareil', colA:prov, colB:'Cet appareil',
+    aucune:'✓ Aucune différence sur les cours : vous pouvez garder cet appareil sans rien perdre.',
+    pied:'« Garder cet appareil » : la version '+prov+' est copiée dans /backups avant d’être remplacée ; les lignes cochées en sont reprises avant l’envoi. Statuts, observations et participations restent fusionnés des deux côtés.'};
+}
+function _svgChoisirConflit(){
+  const E=_svgEtat; if(!E || !E.conflit || !E.conflit.remoteData) return;
+  _svgChoisir({nom:'data.json', quand:E.conflit.remoteStamp||0, lib:'en conflit', S:E.conflit.remoteData, conflit:true});
+}
+/** Mode conflit : reprend les lignes cochées du cloud, puis impose l'appareil (le cloud remplacé est copié dans /backups). */
+function _svgGarderAppareil(){
+  const E=_svgEtat; if(!E || !E.conflit || !E.choix || !E.choix.conflit) return;
+  const ops=_svgOps(E), prov=E.provLabel||'Dropbox', resync=E.resync;
+  const n=ops.length ? _repAppliquer(JSON.parse(JSON.stringify(S)), ops).filter(x=>_REP_OK.indexOf(x.r)>=0).length : 0;
+  const corps='<div style="text-align:left;font-size:13px;line-height:1.5">La version <b>'+escapeHtml(prov)+'</b> sera remplacée par celle de cet appareil, après une copie dans /backups.'
+    +(n ? '<br><b>'+n+'</b> élément'+(n>1 ? 's' : '')+' coché'+(n>1 ? 's' : '')+' en '+(n>1 ? 'sont' : 'est')+' d’abord repris.' : '')+'</div>';
+  showModal('Garder cet appareil ?', corps, async()=>{
+    if(n){ _repAppliquer(S, ops); saveS(); try{ renderMenu(); }catch(e){} try{ _seaBoutonMaj(); }catch(e){} }
+    _svgFermer();
+    try{
+      const r=await (resync ? resync({force:'push', skipBackup:false}) : window.PCDropbox.syncNow({force:'push', skipBackup:false}));
+      setTimeout(()=>showModal('Synchronisation '+prov, (r && r.message || 'Modifications locales envoyées.')+(n ? '\n'+n+' élément'+(n>1 ? 's' : '')+' repris de '+prov+'.' : '')+'\nLa version '+prov+' remplacée est dans /backups.', null, true), 0);
+    }catch(e){ setTimeout(()=>showModal('Erreur', 'Échec : '+(e && e.message || e)+'\nRien n’a été envoyé.'+(n ? ' Les éléments repris restent sur cet appareil.' : ''), null, true), 0); }
+  }, false, true);
+  try{ _modalEnjeu(); }catch(e){}
+  const mok=document.getElementById('mok'); if(mok) mok.textContent='Garder cet appareil';
 }
 function _svgCopier(btn){
   const E=_svgEtat; if(!E || !E.choix) return;
@@ -86746,6 +86847,13 @@ async function _showConflictResolutionModal(conflict){
       }
     };
     if(bC) bC.onclick=()=>{ closeModal(); restoreFermer(); };
+    // V11.6.53 — comparer Dropbox et l'appareil avant de trancher (explorateur des sauvegardes, mode conflit)
+    if(bC && bC.parentNode && conflict.remoteData && typeof _svgOuvrir==='function'){
+      const bX=document.createElement('button'); bX.id='conf-compare'; bX.className='bs conf-btn-cancel'; bX.style.fontWeight='600';
+      bX.textContent='🔍 Comparer avant de choisir';
+      bX.onclick=()=>{ closeModal(); restoreFermer(); setTimeout(()=>_svgOuvrir({conflit:conflict, resync:_resync, provLabel}), 0); };
+      bC.parentNode.insertBefore(bX, bC);
+    }
   },0);
 }
 
