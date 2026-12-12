@@ -162,6 +162,45 @@ button,input{font-family:'DM Sans',sans-serif}
 #menu.th-noel .htile:not(.htile-primary):not(.htile-demo):not(.htile-imp){background:#FFFDF9;border-top:3px solid #B91C1C;position:relative}
 #menu.th-noel .htile:not(.htile-primary):not(.htile-demo):not(.htile-imp):nth-child(even){border-top-color:#15803D}
 #menu.th-noel .htile:not(.htile-primary):not(.htile-demo):not(.htile-imp)::after{content:'';position:absolute;right:10px;top:-3px;width:14px;height:12px;pointer-events:none;background:radial-gradient(circle at 4px 5px,#DC2626 0 3px,transparent 3.5px),radial-gradient(circle at 9px 7px,#DC2626 0 3px,transparent 3.5px),radial-gradient(ellipse at 3px 3px,#15803D 0 4px,transparent 4.5px)}
+/* V11.6.55 — Noël, accueil : neige qui tombe dans le bandeau (bouton ❄), compte à rebours, neige sur les tuiles */
+@keyframes thNoelNeige{to{background-position:10px 410px,33px 370px,5px 530px}}
+#menu.th-noel .th-noel-ciel{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle,#fff 0 1.6px,transparent 2px) 10px 8px/62px 41px,radial-gradient(circle,rgba(255,255,255,.75) 0 1.2px,transparent 1.6px) 33px 22px/47px 37px,radial-gradient(circle,rgba(255,255,255,.55) 0 2px,transparent 2.4px) 5px 30px/91px 53px;animation:thNoelNeige 16s linear infinite}
+body.th-neige-off #menu.th-noel .th-noel-ciel{display:none}
+#menu.th-noel .th-noel-cpt{align-self:center;display:inline-flex;align-items:center;gap:6px;background:#FDE68A;color:#7F1D1D;border:1.5px solid #F59E0B;border-radius:999px;padding:6px 12px;font-weight:700;font-size:12.5px;white-space:nowrap}
+#menu.th-noel .th-noel-cpt b{font-size:16px}
+#menu.th-noel .hdr-icon-btn.th-noel-neige.on{background:#fff;color:#B91C1C;border-color:#fff}
+#menu.th-noel .htile:not(.htile-primary):not(.htile-demo):not(.htile-imp)::before{content:'';position:absolute;left:-2px;right:-2px;top:-8px;height:9px;pointer-events:none;background:radial-gradient(ellipse 14px 6px at 14px 4px,#fff 95%,transparent) 0 0/28px 9px repeat-x;filter:drop-shadow(0 1px 0 #DCC6A8)}
+/* V11.6.55 — Noël, plans de classe (toutes salles et dispositions) : nuit d'hiver, neige sur les tables, tableau en guirlande */
+@keyframes pcNoelNeige{to{background-position:10px 410px,33px 370px,5px 530px}}
+@keyframes pcNoelNeigeInv{to{background-position:10px -410px,33px -370px,5px -530px}}
+body.th-noel-plan #cls-area{position:relative;background:linear-gradient(180deg,#0F1E3A 0%,#1B355A 70%,#24466F 100%)!important;color:#E8EEF7;overflow:hidden}
+body.th-noel-plan #cls-area::before{content:'';position:absolute;inset:-60px 0 0 0;pointer-events:none;z-index:0;background:radial-gradient(circle,#fff 0 1.8px,transparent 2.2px) 10px 8px/62px 41px,radial-gradient(circle,rgba(255,255,255,.7) 0 1.3px,transparent 1.7px) 33px 22px/47px 37px,radial-gradient(circle,rgba(255,255,255,.45) 0 2.4px,transparent 2.8px) 5px 30px/91px 53px;animation:pcNoelNeige 14s linear infinite}
+body.th-noel-plan.th-neige-off #cls-area::before{animation:none}
+body.th-noel-plan #cls-area::after{content:'';position:absolute;left:0;right:0;bottom:0;height:30px;pointer-events:none;z-index:0;background:radial-gradient(ellipse 70px 20px at 70px 30px,#F4F8FC 97%,transparent) 0 0/140px 30px repeat-x}
+body.th-noel-plan #cls-area>*{position:relative;z-index:1}
+body.th-noel-plan #cls-area .seat{box-shadow:0 2px 6px rgba(0,0,0,.35)}
+body.th-noel-plan #cls-area .seat::before{content:'';position:absolute;left:3px;right:3px;top:-6px;height:9px;pointer-events:none;z-index:2;background:radial-gradient(ellipse 11px 5px at 11px 5px,#fff 95%,transparent) 0 0/22px 9px repeat-x;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+body.th-noel-plan #cls-area .ilot-frame{box-shadow:0 0 0 2px rgba(255,255,255,.15),0 4px 14px rgba(0,0,0,.4)}
+body.th-noel-plan #cls-area.lay-ilots .ilot-frame::before{content:'';position:absolute;left:4px;right:4px;top:-8px;height:11px;background:radial-gradient(ellipse 13px 6px at 13px 6px,#fff 95%,transparent) 0 0/26px 11px repeat-x;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+body.th-noel-plan #cls-area.lay-ilots .seat{box-shadow:none}
+body.th-noel-plan #cls-area.lay-ilots .seat::before{display:none}
+body.th-noel-plan #cls-area.lay-ilots .seat.s2-allee{box-shadow:0 2px 6px rgba(0,0,0,.35)}
+body.th-noel-plan #cls-area.lay-ilots .seat.s2-allee::before{display:block}
+body.th-noel-plan #cls-area svg.s3-table{filter:drop-shadow(0 -6px 0 #fff) drop-shadow(0 -1px 2px rgba(255,255,255,.9)) drop-shadow(0 4px 10px rgba(0,0,0,.45))}
+body.th-noel-plan #cls-area.flipped svg.s3-table{filter:drop-shadow(0 6px 0 #fff) drop-shadow(0 1px 2px rgba(255,255,255,.9)) drop-shadow(0 -4px 10px rgba(0,0,0,.45))}
+body.th-noel-plan #cls-area .ilot-tag{z-index:3;background:#fff;border-radius:6px}
+body.th-noel-plan #cls-area .pcm-ilot-hdr{color:#FDE68A!important;font-weight:800}
+body.th-noel-plan #cls-area .seat-n{color:rgba(0,0,0,.35)}
+body.th-noel-plan #cls-area .tableau{background:#14532D!important;opacity:1;border:2px solid #FDE68A;position:relative;overflow:visible}
+body.th-noel-plan #cls-area .tableau::before{content:'';position:absolute;left:0;right:0;top:-9px;height:14px;pointer-events:none;background:radial-gradient(circle at 10px 9px,#EF4444 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x,radial-gradient(circle at 30px 9px,#FDE047 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x,radial-gradient(circle at 20px 11px,#22C55E 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x}
+body.th-noel-plan #cls-area .tableau::after{content:var(--noel-msg,'✨ Joyeuses fêtes ! ✨');position:absolute;left:50%;top:calc(100% + 14px);transform:translateX(-50%);font:700 20px Georgia,serif;color:#FDE68A;letter-spacing:0;text-transform:none;white-space:nowrap;text-shadow:0 2px 4px rgba(0,0,0,.4);pointer-events:none}
+body.th-noel-plan #cls-area button{color:#2B2117}
+body.th-noel-plan #cls-area.flipped::after{bottom:auto;top:0;transform:rotate(180deg)}
+body.th-noel-plan #cls-area.flipped::before{inset:0 0 -60px 0;animation-name:pcNoelNeigeInv}
+body.th-noel-plan.th-neige-off #cls-area.flipped::before{animation:none}
+body.th-noel-plan #cls-area.flipped .tableau::after{transform:translateX(-50%) rotate(180deg)}
+body.th-noel-plan #cls-area.flipped .ilot-frame::before,body.th-noel-plan #cls-area.flipped .seat::before{top:auto;bottom:-7px;transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){#menu.th-noel .th-noel-ciel,body.th-noel-plan #cls-area::before{animation:none}}
 #menu .th-boule{position:absolute;top:100%;pointer-events:none;z-index:4;transform:none!important;display:flex;flex-direction:column;align-items:center;filter:none}
 #menu .th-boule i{display:block;width:1px;background:rgba(0,0,0,.35)}
 #menu .th-boule b{display:block;border-radius:50%;box-shadow:inset -3px -3px 5px rgba(0,0,0,.25),inset 2px 2px 3px rgba(255,255,255,.6)}
@@ -3308,6 +3347,9 @@ i.cov2-e{background:#1D4ED8}
 .sdc-ta[readonly]{background:var(--sur2);color:var(--tx2)}
 .sdc-pref{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px}
 /* V11.5.48 — compléter un cours enregistré */
+.sdc-modif-barre{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.sdc-modifier{background:#FEF3C7 !important;border-color:#D97706 !important;color:#92400E !important;font-weight:700}
+.sdc-reprise-info.sdc-modif-info{background:#FEF3C7;border-color:#F59E0B;color:#92400E;font-weight:600}
 .sdc-compl{margin-top:10px;padding:10px 12px;border:1.5px dashed #7C3AED;border-radius:10px;background:#F5F3FF}
 .sdc-compl-h{font-size:12px;font-weight:800;color:#5B21B6;margin-bottom:6px}
 .sdc-compl-ta{width:100%;box-sizing:border-box;font-family:inherit;font-size:13px;padding:6px 8px;border:1px solid #C4B5FD;border-radius:8px;background:var(--sur);color:var(--tx);resize:vertical}
@@ -4913,7 +4955,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.53';
+const APP_VERSION = 'v11.6.55';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -8193,7 +8235,7 @@ function _draftOrSaved(draftVal, savedVal){
 function _draftApresValidation(d){
   if(!d || typeof d!=='object') return null;
   const reste=Object.assign({}, d);
-  ['contenu','taf','commentaire'].forEach(k=>{ delete reste[k]; });
+  ['contenu','taf','commentaire','modifApresCoup'].forEach(k=>{ delete reste[k]; });   // V11.6.54 — modifApresCoup : la séance a été réenregistrée
   return Object.keys(reste).length ? reste : null;
 }
 function _nettoyerDraftApresValidation(cle){
@@ -20359,6 +20401,9 @@ function _themeAccueilAppliquer(){
   const th=_themeAccueilEffectif(_themeAccueilChoix(), _appToday());
   m.classList.remove('th-printemps','th-ete','th-automne','th-hiver','th-halloween','th-noel');
   if(th) m.classList.add('th-'+th);
+  // V11.6.55 — le thème Noël habille aussi les plans de classe ; neige animée selon le bouton ❄
+  document.body.classList.toggle('th-noel-plan', th==='noel');
+  document.body.classList.toggle('th-neige-off', !_noelNeigeOn());
   // V11.5.8 — décors du bandeau (createElement, aria-hidden, ignorés par la souris)
   m.querySelectorAll('.th-deco').forEach(x=>x.remove());
   const h=m.querySelector('.home-header'); if(!h) return;
@@ -20375,6 +20420,67 @@ function _themeAccueilAppliquer(){
     sp.style.cssText='left:'+g+'%;top:'+t+'px;font-size:'+f+'px;transform:rotate('+r+'deg)';
     h.appendChild(sp);
   });
+  try{ _noelBandeau(h, th); }catch(e){ console.warn('[theme] noel', e); }   // V11.6.55
+}
+/** V11.6.55 — Noël : jours de classe (lundi → vendredi, hors fériés) d'aujourd'hui (inclus) au début des
+ *  prochaines vacances (exclu), si elles commencent dans les 25 jours. {n, nom} ; {n:0, nom, enCours:true}
+ *  pendant des vacances ; null sinon. Pure (dates AAAA-MM-JJ, calcul en UTC). */
+function _noelJoursAvantVacances(today, vacs){
+  const t=String(today||'').slice(0,10); if(!/^\d{4}-\d\d-\d\d$/.test(t)) return null;
+  const L=(Array.isArray(vacs)?vacs:[]).filter(v=>v && v.id && String(v.id).charAt(0)!=='f' && v.debut && v.fin);
+  const cur=L.find(v=>t>=v.debut && t<v.fin);
+  if(cur) return {n:0, nom:cur.label||'vacances', enCours:true};
+  const nx=L.filter(v=>v.debut>t).sort((a,b)=>a.debut.localeCompare(b.debut))[0]; if(!nx) return null;
+  const fer=new Set(); (Array.isArray(vacs)?vacs:[]).forEach(v=>{ if(v && v.id && String(v.id).charAt(0)==='f' && v.debut) fer.add(v.debut); });
+  const d=new Date(t+'T00:00:00Z'), fin=new Date(nx.debut+'T00:00:00Z');
+  if((fin-d)/864e5>25) return null;
+  let n=0;
+  for(; d<fin; d.setUTCDate(d.getUTCDate()+1)){ const w=d.getUTCDay(); if(w>=1 && w<=5 && !fer.has(d.toISOString().slice(0,10))) n++; }
+  return {n, nom:nx.label||'vacances'};
+}
+/** V11.6.55 — texte du compte à rebours de l'accueil (thème Noël). Pure. */
+function _noelCptTexte(r){
+  if(!r) return '';
+  if(r.enCours) return 'Bonnes vacances !';
+  if(r.n<=0) return 'Vacances ce soir !';
+  return r.n===1 ? 'Dernier jour de classe avant les vacances !' : 'Vacances dans '+r.n+' jours de classe';
+}
+/** V11.6.55 — neige animée (accueil et plans) : réglage S.reglages.noelNeige, activée par défaut. */
+function _noelNeigeOn(){ return !(S && S.reglages && S.reglages.noelNeige===false); }
+function _noelNeigeBasculer(){
+  if(!S.reglages || typeof S.reglages!=='object') S.reglages={};
+  S.reglages.noelNeige=!_noelNeigeOn();
+  saveS(); _themeAccueilAppliquer();
+}
+/** V11.6.55 — message sous le tableau des plans (thème Noël) : '✨ Joyeuses fêtes, les 4E1 ! ✨'. Pure. */
+function _noelMessagePlan(nomCls){
+  const n=String(nomCls||'').trim();
+  return '✨ Joyeuses fêtes'+(n ? ', les '+n.toUpperCase() : '')+' ! ✨';
+}
+/** V11.6.55 — éléments Noël du bandeau d'accueil (createElement) : ciel de neige, compte à rebours, bouton ❄. */
+function _noelBandeau(h, th){
+  h.querySelectorAll('.th-noel-x').forEach(x=>x.remove());
+  if(th!=='noel') return;
+  const ciel=document.createElement('span'); ciel.className='th-noel-x th-noel-ciel'; ciel.setAttribute('aria-hidden','true');
+  h.insertBefore(ciel, h.firstChild);
+  const btns=h.querySelector('.home-hdr-btns'); if(!btns) return;
+  let r=null; try{ r=_noelJoursAvantVacances(_appToday(), (S.edt && S.edt.vacances)||[]); }catch(e){}
+  const txt=_noelCptTexte(r);
+  if(txt){
+    const c=document.createElement('span'); c.className='th-noel-x th-noel-cpt'; c.id='th-noel-cpt';
+    c.appendChild(document.createTextNode(r && r.enCours ? '🎄 ' : '🎁 '));
+    if(r && !r.enCours && r.n>1){
+      c.appendChild(document.createTextNode('Vacances dans '));
+      const b=document.createElement('b'); b.textContent=String(r.n); c.appendChild(b);
+      c.appendChild(document.createTextNode(' jours de classe'));
+    } else c.appendChild(document.createTextNode(txt));
+    btns.insertBefore(c, btns.firstChild);
+  }
+  const nb=document.createElement('button'); nb.type='button'; nb.id='th-noel-neige';
+  nb.className='th-noel-x hdr-icon-btn th-noel-neige'+(_noelNeigeOn()?' on':'');
+  nb.textContent='❄'; nb.title=_noelNeigeOn()?'Arrêter la neige (accueil et plans)':'Faire tomber la neige (accueil et plans)';
+  nb.onclick=_noelNeigeBasculer;
+  btns.insertBefore(nb, txt ? btns.children[1] : btns.firstChild);
 }
 function _themeAccueilChoisir(v){
   if(!THEMES_ACCUEIL.some(t=>t[0]===v)) return;
@@ -35857,11 +35963,12 @@ function _sdcAnnulerEnregistrementAnticipe(cls, slotKey){
   return n>0;
 }
 /* ── Écriture d'un cours ───────────────────────────────────────────────── */
-function _sdcEnregistrer(cls, slotKey, text, etoiles){
+function _sdcEnregistrer(cls, slotKey, text, etoiles, opts){
   cls=_sdcClsCanon(cls);
   const cours=_sdcCoursDeClasse(cls).find(c=>c.slotKey===slotKey);
   if(!cours) return {ok:false, message:'Cours introuvable.'};
-  if(cours.saved && (typeof _sdcCoursPasse!=='function' || _sdcCoursPasse(cours))) return {ok:false, message:'Ce cours est déjà enregistré : modifiez-le depuis la séance ou le cahier de texte.'};   // V11.5.88 : un cours à venir enregistré en avance reste modifiable
+  const apresCoup=!!(opts && opts.apresCoup && cours.saved);   // V11.6.54 — cours enregistré modifié après coup (la séance sera réenregistrée)
+  if(cours.saved && !apresCoup && (typeof _sdcCoursPasse!=='function' || _sdcCoursPasse(cours))) return {ok:false, message:'Ce cours est déjà enregistré : modifiez-le depuis la séance ou le cahier de texte.'};   // V11.5.88 : un cours à venir enregistré en avance reste modifiable
   if(!_sdcApresBascule(cours.dateStr, cls)) return {ok:false, message:'Ce cours est antérieur à la bascule : il relève de l’ancien planning.'};
   const progE=getProgression(_sdcNiveau(cls))||[];
   if(typeof pushUndo==='function') try{ pushUndo(); }catch(e){}
@@ -35892,11 +35999,16 @@ function _sdcEnregistrer(cls, slotKey, text, etoiles){
   d.contenu=(typeof _sdcContenuLibre==='function') ? _sdcContenuLibre(d.contenu, prevus) : '';   // typeof : harnais isolés
   d.saisie=String(text||''); d.saisieEnreg=d.saisie; d.taf=vs.taf;
   delete d.etoiles;
+  if(apresCoup){   // V11.6.54 — l'état des lignes AVANT la modification, repris par libellé dans le modal Séance
+    const sv0=_sdcSeanceDuCreneau(cls, slotKey)||cours.saved;
+    d.modifApresCoup={ts:Date.now(), avant:_sdcLignesAvant(sv0)};
+    _sdcSeanceApresCoup(cls, slotKey, e, r, vs);
+  }
   S.seanceContentDraft[dk]=d;
   if(_sdcSaisieT){ clearTimeout(_sdcSaisieT); _sdcSaisieT=null; }
   saveS();
   const nb=r.items.filter(i=>i.src==='biblio').length, nc=r.items.filter(i=>i.src==='cours').length;
-  let msg='Cours enregistré · '+nb+' ligne'+(nb>1?'s':'')+' de la bibliothèque, '+nc+' propre'+(nc>1?'s':'')+' au cours';
+  let msg=(apresCoup?'Cours modifié · ':'Cours enregistré · ')+nb+' ligne'+(nb>1?'s':'')+' de la bibliothèque, '+nc+' propre'+(nc>1?'s':'')+' au cours';
   if(verse && verse.versees){
     msg+=' · ☆ '+verse.versees+' versée'+(verse.versees>1?'s':'')+' dans la bibliothèque';
     const cr=[]; if(verse.seqCreees) cr.push(verse.seqCreees+' chapitre'+(verse.seqCreees>1?'s':''));
@@ -35904,6 +36016,96 @@ function _sdcEnregistrer(cls, slotKey, text, etoiles){
     if(cr.length) msg+=' ('+cr.join(' et ')+' créé'+((verse.seqCreees+verse.seanCreees)>1?'s':'')+')';
   }
   return {ok:true, message:msg, texte:text, verse};
+}
+
+
+/* V11.6.54 — MODIFIER APRÈS COUP un cours enregistré (demande du 12/12, maquette validée) :
+   « ✏️ Modifier ce qui était prévu » rend le texte modifiable ; « Enregistrer et revoir la
+   séance » réécrit le cours (planning, brouillon), recale la séance enregistrée sur ses
+   nouveaux en-têtes /SEQ /Séance, puis rouvre le modal Séance. Là, coches et décisions
+   sont reprises PAR LIBELLÉ (les clés mo_ / doc_ / fi_ sont des rangs) ; une ligne retirée
+   du prévu est proposée « ↩ Reportée » (défaut, elle revient dans « À reprendre ») ou
+   « ✕ Annulée ». Remplace le bloc « Compléter » (v11.5.48). */
+/** Libellé comparable d'une ligne (badge [SEQ…], « (suite) », durée, casse). Pure. */
+function _sdcNormLib(t){
+  return String(t||'').replace(/^\[[^\]]*\]\s*/,'').replace(/\s*\(suite\)\s*$/i,'').replace(/\s*\(\d+\s*mn\)\s*$/i,'')
+    .replace(/\s+-\s*\d+\s*min$/i,'').replace(/^(✓|↩|✕|📄|📌|⚙️|📝)\s*/,'').replace(/\s+/g,' ').trim().toLowerCase();
+}
+/** Lignes d'une séance enregistrée, telles que le modal les avait (taskRows). Pure. */
+function _sdcLignesAvant(sv){
+  return (sv && Array.isArray(sv.taskRows) ? sv.taskRows : []).filter(tr=>tr && tr.key && String(tr.label||'').trim())
+    .map(tr=>({key:String(tr.key), label:String(tr.label), icon:tr.icon||'', stateLabel:tr.stateLabel||'', sourceLabel:tr.sourceLabel||'', duree:tr.duree||0, remainingMn:(tr.remainingMn==null?'':tr.remainingMn)}));
+}
+/** Reprise par libellé : chaque ligne nouvelle reçoit l'état de la ligne d'avant de même
+ *  libellé (une seule fois) ; les lignes d'avant sans correspondance sont « retirées ».
+ *  items : [{key, label}]. → {par:{clé nouvelle: ligne d'avant}, nouvelles:[clés], retirees:[lignes]}. Pure. */
+function _sdcRemapApresCoup(avant, items){
+  const A=(Array.isArray(avant)?avant:[]).map(o=>({o, n:_sdcNormLib(o.label), pris:false}));
+  const par={}, nouvelles=[];
+  (Array.isArray(items)?items:[]).forEach(it=>{
+    if(!it || !it.key) return;
+    const n=_sdcNormLib(it.label);
+    const a=n ? A.find(x=>!x.pris && x.n===n) : null;
+    if(a){ a.pris=true; par[it.key]=a.o; } else nouvelles.push(it.key);
+  });
+  return {par, nouvelles, retirees:A.filter(x=>!x.pris).map(x=>x.o)};
+}
+/** Décision du modal correspondant à l'état enregistré d'une ligne. Pure. */
+function _sdcDecisionDeEtat(st){
+  return st==='Reportée' ? 'reporter' : st==='Commencée / partielle' ? 'partiel' : st==='Annulée' ? 'annuler' : '';
+}
+/** Lignes retirées → lignes de séance (Reportée par défaut, Annulée au choix). Pure. */
+function _sdcLignesRetirees(retirees){
+  return (Array.isArray(retirees)?retirees:[]).map((o,i)=>({key:'ret_'+i, label:String(o.label||''), icon:o.icon||'', stateLabel:o.choix==='annuler'?'Annulée':'Reportée', sourceLabel:'retiree', duree:o.duree||0, remainingMn:''}));
+}
+/** Ce que change une modification après coup (pour « Ce que Enregistrer va faire »). Pure. */
+function _sdcDiffPrevu(avant, apres, prog){
+  const L=(t)=>{ const r=_sdcInterpreter(String(t||''), prog); return r.items.filter(it=>it.type!=='seq' && it.type!=='sean' && it.type!=='intention' && String(it.label||'').trim()).map(it=>({n:_sdcNormLib(it.label), label:String(it.label).trim(), duree:it.duree||0})); };
+  const A=L(avant), B=L(apres), pris=new Set(), retirees=[], ajoutees=[], durees=[];
+  B.forEach(b=>{ const i=A.findIndex((a,k)=>!pris.has(k) && a.n===b.n); if(i<0){ ajoutees.push(b.label); return; } pris.add(i); if((A[i].duree||0)!==(b.duree||0)) durees.push(b.label); });
+  A.forEach((a,k)=>{ if(!pris.has(k)) retirees.push(a.label); });
+  // Tous les en-têtes /SEQ /Séance (un cours peut en avoir plusieurs blocs) : seuls ceux qui changent sont montrés.
+  const H=(t)=>String(t||'').split('\n').filter(l=>{ const it=_sdcClasserLigne(l); return it && (it.type==='seq' || it.type==='sean'); }).map(x=>{ const y=x.replace(/\s+/g,' ').trim(); return y.length>40 ? y.slice(0,39)+'…' : y; });
+  const sauf=(a,b)=>{ const r=b.slice(); return a.filter(x=>{ const i=r.indexOf(x); if(i<0) return true; r.splice(i,1); return false; }); };
+  const ha=H(avant), hb=H(apres), ea=sauf(ha,hb), eb=sauf(hb,ha);
+  return {retirees, ajoutees, durees, entetesAvant:ea.join(' · '), entetesApres:eb.join(' · '), chapitreChange:!!(ea.length || eb.length)};
+}
+/** La séance enregistrée d'un créneau (bucket de la classe ou de ses demi-groupes). */
+function _sdcSeanceDuCreneau(cls, slotKey){
+  let out=null;
+  Object.keys(S.seances||{}).filter(k=>k===cls || k.indexOf(cls+'|')===0).forEach(k=>{ const a=S.seances[k]; if(!out && Array.isArray(a)) out=a.find(x=>x && x.slotKey===slotKey)||null; });
+  return out;
+}
+/** Recale la séance enregistrée sur le texte modifié : chapitre / séance (le modal les
+ *  reprend), TAF vidé si le texte n'en a plus (sinon le brouillon les porte). */
+function _sdcSeanceApresCoup(cls, slotKey, e, r, vs){
+  const sv=_sdcSeanceDuCreneau(cls, slotKey); if(!sv) return false;
+  const p=(e && Array.isArray(e.seances) && e.seances[0]) ? e.seances[0] : ((r && Array.isArray(r.seqSeules) && r.seqSeules[0]) ? {seqId:r.seqSeules[0], seanId:''} : null);
+  if(p && p.seqId){ sv.seqId=p.seqId; sv.seanId=p.seanId||''; }
+  if(vs && !String(vs.taf||'').trim()){ try{ setTafArray(sv, []); }catch(x){ sv.taf=''; delete sv.tafs; } }
+  try{ if(typeof invalidateYearSlotsCache==='function') invalidateYearSlotsCache(); }catch(x){}
+  return true;
+}
+/** Modification après coup en attente de réenregistrement de la séance (ou null). */
+function _sdcModifEnAttente(cls, slotKey){
+  const d=(S.seanceContentDraft||{})[cls+'|'+slotKey];
+  return (d && d.modifApresCoup && Array.isArray(d.modifApresCoup.avant)) ? d.modifApresCoup : null;
+}
+/** Ferme « Saisir mes cours » et ouvre le modal Séance du cours. */
+function _sdcOuvrirSeance(cls, slotKey){
+  closeSaisieCours();
+  setTimeout(()=>{ try{ openApp(cls, null, slotKey); setTimeout(()=>{ try{ openSaveSeance(); }catch(e){ console.warn('[sdc] séance', e); } }, 400); }catch(e){ console.warn('[sdc] ouvrir', e); } }, 0);
+}
+/** Barre d'un cours enregistré : « ✏️ Modifier ce qui était prévu » + « 💾 Ouvrir la séance ». */
+function _sdcBarreModifier(parent, cls, slotKey){
+  const z=_sdcEl('div','sdc-modif-barre'); z.id='sdc-modif-barre'; parent.appendChild(z);
+  const bM=_sdcEl('button','bs sdc-modifier','✏️ Modifier ce qui était prévu'); bM.type='button'; bM.id='sdc-modifier';
+  bM.title='Corriger le contenu de ce cours (chapitre, lignes, durées), puis réenregistrer la séance';
+  bM.onclick=()=>{ _sdc.modif=cls+'|'+slotKey; _sdcRendre(); };
+  const bO=_sdcEl('button','bs','💾 Ouvrir la séance'); bO.type='button'; bO.id='sdc-ouvrir-seance';
+  bO.onclick=()=>_sdcOuvrirSeance(cls, slotKey);
+  z.appendChild(bM); z.appendChild(bO);
+  return z;
 }
 
 /* V11.5.48 — COMPLÉTER APRÈS COUP un cours ENREGISTRÉ (demande du 10/11 : évaluation
@@ -36416,18 +36618,21 @@ function _sdcRendre(){
   const enAvance=!!cur.saved && !_sdcCoursPasse(cur);   // V11.5.88 — séance enregistrée avant le cours (démonstration)
   const enregistre=!!cur.saved && !enAvance;
   const avant=!_sdcApresBascule(cur.dateStr, cls);
-  const lectureSeule=enregistre||avant;
+  if(_sdc.modif && _sdc.modif!==cls+'|'+slotKey) _sdc.modif=null;
+  const modif=enregistre && !avant && _sdc.modif===cls+'|'+slotKey;   // V11.6.54 — modification après coup
+  const lectureSeule=(enregistre && !modif)||avant;
   // V11.3.94 — cours enregistré : avec ses en-têtes /SEQ /Séance (et son TAF).
   let texte0=enregistre ? _sdcTexteCoursEnregistre(cur.saved, _sdcDraft(cls, slotKey), getProgression(_sdcNiveau(cls))||[]) : _sdcTexteInitial(cls, slotKey);
   // V11.4.33 — cours vierge : il démarre avec la note « Prochain cours » du cours précédent.
-  if(!lectureSeule){ try{ texte0=_sdcTexteAvecNote(texte0, _sdcDraft(cls, slotKey), _sdcNoteDuPrecedent(cours, cur, (p)=>_sdcNoteProchainDe(cls, p))); }catch(e){ console.warn('[sdc] note prochain cours', e); } }
+  const texteEnregistre=texte0;   // V11.6.54 — référence de « Ce que Enregistrer va faire »
+  if(!lectureSeule && !modif){ try{ texte0=_sdcTexteAvecNote(texte0, _sdcDraft(cls, slotKey), _sdcNoteDuPrecedent(cours, cur, (p)=>_sdcNoteProchainDe(cls, p))); }catch(e){ console.warn('[sdc] note prochain cours', e); } }
   const dureeCours=_sdcDureeCours(cur.debut, cur.fin);
   const lv=_sdcNiveau(cls);
   const prog=getProgression(lv)||[];
   // V11.3.69 — texte inchangé depuis l'enregistrement : ses en-têtes suivent la
   // bibliothèque (séance déplacée dans Progression → Construction).
   let recale=[];
-  if(!lectureSeule){
+  if(!lectureSeule && !modif){
     try{
       const dd=_sdcDraft(cls, slotKey), ent=S.edtProgMapping && S.edtProgMapping[_sdcMapKey(slotKey, cls)];
       if(dd && typeof dd.saisie==='string' && dd.saisie===dd.saisieEnreg && ent){
@@ -36458,7 +36663,14 @@ function _sdcRendre(){
     b.onclick=()=>{ if(_sdcAnnulerEnregistrementAnticipe(cls, slotKey)){ try{ showDropToast('Enregistrement anticipé annulé : le cours redevient « à venir »'); }catch(e){} } try{ _sdcRendre(); }catch(e){ try{ openSaisieCours({cls, slotKey}); }catch(x){} } };
     w.appendChild(b); colG.appendChild(w);
   }
-  if(!lectureSeule) _sdcZoneRestes(colG, cls, slotKey, prog, lectureSeule, (f)=>{ ta.value=f(ta.value); maj(true); });
+  if(modif){   // V11.6.54
+    const w=_sdcEl('div','sdc-reprise-info sdc-modif-info'); w.id='sdc-modif-apres';
+    w.appendChild(_sdcEl('span',null,'✏️ Modification après coup · cours déjà enregistré. Après « Enregistrer », la séance s’ouvre pour être réenregistrée. '));
+    const b=_sdcEl('button','bs','Annuler la modification'); b.type='button'; b.id='sdc-modif-annuler';
+    b.onclick=()=>{ _sdc.modif=null; try{ const dd=_sdcDraft(cls, slotKey); if(dd && typeof dd.saisieEnreg==='string'){ dd.saisie=dd.saisieEnreg; saveS(); } }catch(e){} _sdcRendre(); };
+    w.appendChild(b); colG.appendChild(w);
+  }
+  if(!lectureSeule && !modif) _sdcZoneRestes(colG, cls, slotKey, prog, lectureSeule, (f)=>{ ta.value=f(ta.value); maj(true); });
 
   // ── Bibliothèque : choisir une séance, en prendre tout ou partie
   const sels=_sdcEl('div','sdc-sels'); zBib.appendChild(sels);
@@ -36592,7 +36804,7 @@ function _sdcRendre(){
     b.onclick=()=>{ if(ta.readOnly) return; const r=_sdcInsererPrefixe(ta.value, ta.selectionStart, p); ta.value=r.text; ta.focus(); ta.setSelectionRange(r.pos, r.pos); maj(true); };
     pref.appendChild(b);
   });
-  if(enregistre && !avant) try{ _sdcZoneCompleter(colG, cls, slotKey, texte0); }catch(e){ console.warn('[sdc] compléter', e); }   // V11.5.48
+  if(enregistre && !avant && !modif) try{ _sdcBarreModifier(colG, cls, slotKey); }catch(e){ console.warn('[sdc] modifier', e); }   // V11.6.54 — remplace « Compléter » (V11.5.48)
   pref.appendChild(_sdcEl('span','sdc-pref-n','Une ligne sans préfixe est une tâche. Sous un /SEQ + /Séance connus, une ligne proche d’une ligne de la bibliothèque y est reliée ; sinon elle est propre à ce cours. L’étoile ☆ d’une ligne la verse dans la bibliothèque à l’enregistrement (et crée le chapitre ou la séance s’ils manquent).'))
 
   // V11.3.66 — demi-groupes : reprendre le contenu du cours jumeau, seulement
@@ -36624,11 +36836,11 @@ function _sdcRendre(){
   if(!lectureSeule) _sdcZoneAutresCours(zAutres, cls, cur, lectureSeule, (f)=>{ ta.value=f(ta.value); maj(true); });
 
   const pied=_sdcEl('div','sdc-pied'); pan.appendChild(pied);
-  const bEnr=_sdcEl('button','bp sdc-enr','Enregistrer'); pied.appendChild(bEnr);
+  const bEnr=_sdcEl('button','bp sdc-enr',modif?'Enregistrer et revoir la séance':'Enregistrer'); pied.appendChild(bEnr);
   const etat=_sdcEl('div','sdc-etat'); pied.appendChild(etat);
   bEnr.disabled=lectureSeule;
   if(_sdc.msg){ etat.className='sdc-etat sdc-ok'; etat.textContent='✓ '+_sdc.msg; _sdc.msg=null; }
-  if(enregistre && !etat.classList.contains('sdc-ok')) etat.textContent='Ce cours est déjà enregistré : son contenu se modifie depuis la séance ou le cahier de texte. Ses lignes ☆ peuvent encore aller dans la bibliothèque.';   // V11.4.10 — le message « ☆ … versées » reste visible
+  if(enregistre && !modif && !etat.classList.contains('sdc-ok')) etat.textContent='Ce cours est déjà enregistré : « ✏️ Modifier ce qui était prévu » permet de le corriger, puis de réenregistrer la séance. Ses lignes ☆ peuvent encore aller dans la bibliothèque.';   // V11.4.10 — le message « ☆ … versées » reste visible
   else if(avant) etat.textContent='Cours antérieur à la bascule du '+_sdcDateLongue(S.planningBascule)+' : il relève de l’ancien planning.';
 
   const BADGE={seq:'SEQ', sean:'SÉANCE', tache:'TÂCHE', doc:'DOC', res:'RES', taf:'TAF', eval:'ÉVAL'};
@@ -36706,7 +36918,19 @@ function _sdcRendre(){
       bV.onclick=()=>{ const res=_sdcVerserEtoilesSeules(cls, slotKey, ta.value); _sdc.msg=res.message; _sdcRendre(); _sdcRafraichirVues(); };
       effets.appendChild(bV);
     }
-    if(!lectureSeule){
+    if(modif){   // V11.6.54
+      effets.appendChild(_sdcEl('div','sdc-h2','Ce que « Enregistrer » va faire'));
+      const D=_sdcDiffPrevu(texteEnregistre, ta.value, prog), E=[];
+      r.avert.forEach(x=>E.push('⚠ '+x));
+      const pl=(n,m)=>n+' '+m+(n>1?'s':'');
+      const ch=[]; if(D.retirees.length) ch.push(pl(D.retirees.length,'ligne')+' retirée'+(D.retirees.length>1?'s':'')); if(D.ajoutees.length) ch.push(pl(D.ajoutees.length,'ligne')+' ajoutée'+(D.ajoutees.length>1?'s':'')); if(D.durees.length) ch.push(pl(D.durees.length,'durée')+' changée'+(D.durees.length>1?'s':''));
+      E.push(ch.length ? ch.join(', ')+'.' : (D.chapitreChange?'Lignes inchangées.':'Aucun changement pour l’instant.'));
+      if(D.chapitreChange) E.push('Chapitre changé : '+(D.entetesAvant||'aucun')+' → '+(D.entetesApres||'aucun')+'. Les lignes faites restent faites.');
+      D.retirees.forEach(l=>E.push('Retirée : « '+l+' » (dans la séance : ↩ Reportée, par défaut, ou ✕ Annulée).'));
+      E.push('Puis la séance s’ouvre pour être réenregistrée (absents, observations et statuts gardés).');
+      E.forEach(t=>effets.appendChild(_sdcEl('div',/^⚠/.test(t)?'sdc-err':null,t)));
+    }
+    if(!lectureSeule && !modif){
       effets.appendChild(_sdcEl('div','sdc-h2','Ce que « Enregistrer » va faire'));
       const nb=r.items.filter(x=>x.src==='biblio').length, nc=r.items.filter(x=>x.src==='cours').length;
       const E=[];
@@ -36733,7 +36957,8 @@ function _sdcRendre(){
   };
   ta.addEventListener('input', ()=>maj(true));
   bEnr.onclick=()=>{
-    const res=_sdcEnregistrer(cls, slotKey, ta.value, _sdcEtoiles(cls, slotKey));
+    const res=_sdcEnregistrer(cls, slotKey, ta.value, _sdcEtoiles(cls, slotKey), modif?{apresCoup:true}:null);
+    if(res.ok && modif){ _sdc.modif=null; try{ _sdcRafraichirVues(); }catch(e){} try{ showDropToast(res.message); }catch(e){} _sdcOuvrirSeance(cls, slotKey); return; }   // V11.6.54
     // V11.3.69 — la bibliothèque a changé (lignes ☆) : on redessine tout l'écran
     // (menus, provenances), en gardant le message.
     if(res.ok && res.verse && res.verse.versees){ _sdc.msg=res.message; _sdcRendre(); _sdcRafraichirVues(); return; }
@@ -49502,7 +49727,8 @@ function renderClassroom(){
   try{ _peAutoActiver(); }catch(e){ console.warn('[plan d’évaluation]', e); }   // V11.5.92
   const area=document.getElementById('cls-area');
   area.innerHTML='';
-  area.className='cls-area'+(flipped?' flipped':'');
+  area.className='cls-area'+(flipped?' flipped':'')+(/^ilots/.test(String(layout||''))?' lay-ilots':'');   // V11.6.55 — lay-ilots : thème Noël
+  try{ area.style.setProperty('--noel-msg', JSON.stringify(_noelMessagePlan(curCls))); }catch(e){}   // V11.6.55
   // V020-v181.8.3 — PdC Universel : 3e branche custom (gardée par flag).
   // Si flag ON et layout courant n'est ni classic ni ilots → tenter custom ; fallback
   // safe sur classic si le layout n'existe pas (cohérent avec la validation de renderApp).
@@ -54269,7 +54495,7 @@ function showAboutModal(){
     ['📓 Suivi des cahiers', 'décembre 2026',
      'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
     ['📋 Cahier de texte et séances', 'décembre 2026',
-     'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose.'],
+     'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose. Un cours déjà enregistré se corrige après coup (« ✏️ Modifier ce qui était prévu »), puis la séance se réenregistre.'],
     ['🔎 Bilan de classe et séance précédente', 'décembre 2026',
      'Ctrl+K puis le nom d’une classe : son bilan à onglets. Depuis l’accueil, la séance précédente se lit en chronologie, avec les évaluations prévues.'],
     ['👤 Élèves et année', 'fin novembre 2026',
@@ -54703,7 +54929,7 @@ function openSaveSeance(){
   info.innerHTML=`
     <div>📅 <b>${effectiveDateStr}</b> · ⏰ <b>${debut} – ${fin}</b></div>
     <div style="font-size:11px;color:var(--tx3)">${placed} élèves · ${nStatuts} statut(s) · ${nComps} compétence(s)</div>
-    ${existing?`<div style="margin-top:4px;padding:5px 8px;background:#FEF9C3;border-radius:4px;font-size:11px;color:#92400E">⚠ Une séance existe déjà pour ce créneau. Elle sera remplacée.</div>`:''}
+    ${existing?`<div style="margin-top:4px;padding:5px 8px;background:#FEF9C3;border-radius:4px;font-size:11px;color:#92400E">${(typeof _sdcModifEnAttente==='function' && _sdcModifEnAttente(curCls, slotKey)) ? '↻ Séance déjà enregistrée : contenu prévu modifié. Absents, observations et statuts sont gardés.' : '⚠ Une séance existe déjà pour ce créneau. Elle sera remplacée.'}</div>`:''}
   `;
   extra.appendChild(info);
 
@@ -55093,6 +55319,9 @@ function openSaveSeance(){
   const _draftState=S.seanceTaskStateCache[_seanceDraftKey]||{};
   const tacheDecisions=existing&&existing.tacheDecisions?{...existing.tacheDecisions}:(_draftState.tacheDecisions?{..._draftState.tacheDecisions}:{});
   const tachePartiels=existing&&existing.tachePartiels?{...existing.tachePartiels}:(_draftState.tachePartiels?{..._draftState.tachePartiels}:{}); // { itemKey: dureeRestante mn } — pour decision 'partiel'
+  // V11.6.54 — cours modifié après coup dans « Saisir mes cours » : reprise par libellé, lignes retirées
+  const _mac=(typeof _sdcModifEnAttente==='function') ? _sdcModifEnAttente(curCls, slotKey) : null;
+  let _macFait=false, _macRetirees=[], _macNouv=new Set();
   const extraTaches=[]; // tâches ajoutées manuellement {label, icon, duree, source, suiviSynthese}
   const persistTaskDecisionDraft=()=>{
     const decisions=Object.fromEntries(Object.entries(tacheDecisions).filter(([,v])=>!!v));
@@ -55393,6 +55622,24 @@ function openSaveSeance(){
     { const _rangs=_sdcRangsCles(entry4, _primarySeanIdV163, prog2b);
       if(_rangs){ const _ord=_sdcOrdonnerItems(items, _rangs); items.splice(0, items.length, ..._ord); } }
 
+    // V11.6.54 — modification après coup : une seule fois à l'ouverture, l'état d'avant suit le LIBELLÉ
+    if(_mac && !_macFait){
+      _macFait=true;
+      const _R=_sdcRemapApresCoup(_mac.avant, items);
+      _macNouv=new Set(_R.nouvelles);
+      items.forEach(it=>{
+        const o=_R.par[it.key], st=o?o.stateLabel:'', dec=_sdcDecisionDeEtat(st);
+        if(dec) tacheDecisions[it.key]=dec; else delete tacheDecisions[it.key];
+        if(dec==='partiel' && o && o.remainingMn!=='' && o.remainingMn!=null) tachePartiels[it.key]=o.remainingMn; else delete tachePartiels[it.key];
+        it.checked=(st==='Faite'); coches2[it.key]=it.checked;
+      });
+      const _kN=new Set(items.map(it=>it.key));   // décisions d'anciens rangs sans ligne : elles ressortiraient en « À reprendre »
+      Object.keys(tacheDecisions).forEach(k=>{ if(!_kN.has(k)) delete tacheDecisions[k]; });
+      Object.keys(tachePartiels).forEach(k=>{ if(!_kN.has(k)) delete tachePartiels[k]; });
+      _macRetirees=_R.retirees.map(o=>Object.assign({}, o, {choix:o.stateLabel==='Annulée'?'annuler':'reporter'}));
+      persistTaskDecisionDraft();
+    }
+
     // ── v37 Bloc 2 (§5.13 fix) : pré-calcul des vérifs avant return précoce ──
     // Sans cela, un slot sans tâches propres mais avec des TAFs à vérifier ici
     // sortait avant la construction de la section "À vérifier".
@@ -55404,7 +55651,7 @@ function openSaveSeance(){
 
     // V11.5.22 — des documents restent à remettre : la liste s'affiche même sans tâche prévue.
     let _dusAvant=false; try{ _dusAvant=typeof _docsDus==='function' && Object.keys(_docsDus(curCls, slotKey)).length>0; }catch(e){}
-    if(!items.length && !_verifsHereEarly.length && !_reportedHereEarly.length && !_evalFis.length && !_dusAvant) return;
+    if(!items.length && !_verifsHereEarly.length && !_reportedHereEarly.length && !_evalFis.length && !_dusAvant && !_macRetirees.length) return;
     // Si on a uniquement des vérifs (pas d'items séance), sauter la section séance
     // et descendre directement à la section "À vérifier" (placée plus bas).
     // Note : checkboxes est déclaré ici (hors du if) car référencé en fin de fonction (tachesWrap._checkboxes=checkboxes).
@@ -55582,6 +55829,7 @@ function openSaveSeance(){
       const lbl=document.createElement('span');
       lbl.style.cssText='flex:1;font-size:11px;line-height:1.3;color:var(--tx);'+(item.checked?'text-decoration:line-through;color:var(--tx3)':'');
       lbl.textContent=item.label;
+      if(_macNouv.has(item.key)){ const _tn=document.createElement('span'); _tn.className='ms-mac-nouv'; _tn.textContent='nouvelle'; _tn.style.cssText='margin-left:6px;font-size:9px;font-weight:700;background:#DBEAFE;color:#1D4ED8;border-radius:8px;padding:1px 6px;text-decoration:none;display:inline-block'; lbl.appendChild(_tn); }   // V11.6.54
 
       const actionsDiv=document.createElement('div'); actionsDiv.style.cssText='display:flex;gap:3px;flex-shrink:0';
 
@@ -56157,6 +56405,28 @@ function openSaveSeance(){
     }
     // ── Fin §5.22 Bloc 2-bis ──
 
+    // V11.6.54 — lignes retirées du prévu (modification après coup) : Reportée (défaut) ou Annulée
+    if(_macRetirees.length){
+      const _hR=document.createElement('div'); _hR.id='ms-mac-retirees';
+      _hR.style.cssText='font-size:9px;font-weight:800;color:#92400E;text-transform:uppercase;letter-spacing:.04em;margin:8px 0 3px;padding:3px 6px;background:#FEF3C7;border-radius:3px';
+      _hR.textContent='✏️ Retirées du prévu';
+      tachesWrap.appendChild(_hR);
+      _macRetirees.forEach(o=>{
+        const rw=document.createElement('div'); rw.className='ms-mac-ret';
+        rw.style.cssText='display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px dashed var(--brd);border-radius:var(--r1);margin-bottom:4px';
+        const lb=document.createElement('span'); lb.textContent=o.label; lb.style.cssText='flex:1;font-size:11px;color:var(--tx3);text-decoration:line-through';
+        rw.appendChild(lb);
+        [['reporter','↩ Reportée','#0EA5E9'],['annuler','✕ Annulée','#EF4444']].forEach(([v,t,c])=>{
+          const b=document.createElement('button'); b.type='button'; b.textContent=t; b.className='ms-mac-'+v;
+          const on=o.choix===v;
+          b.style.cssText='padding:2px 7px;border:1px solid '+c+';border-radius:3px;font-size:10px;font-weight:600;cursor:pointer;font-family:inherit;background:'+(on?c:'var(--bg)')+';color:'+(on?'#fff':c);
+          b.onclick=(e)=>{ e.stopPropagation(); o.choix=v; buildTachesChecklist(); };
+          rw.appendChild(b);
+        });
+        tachesWrap.appendChild(rw);
+      });
+    }
+
     tachesWrap._checkboxes=checkboxes;
   };
 
@@ -56586,6 +56856,8 @@ function openSaveSeance(){
       };
     });
 
+    if(_macRetirees.length && typeof _sdcLignesRetirees==='function') _sdcLignesRetirees(_macRetirees).forEach(tr=>taskRows.push(tr));   // V11.6.54
+
     // Construire lignes compétences évaluables AVANT sauvegarde
     const evalCompRows=(evalCompWrap&&evalCompWrap._checkboxes?evalCompWrap._checkboxes:[]).map(x=>{
       const status=(evalCompWrap._statusMap&&evalCompWrap._statusMap[x.item.id])||'';
@@ -56866,6 +57138,8 @@ function openSaveSeance(){
     //   grpId résolu depuis getCurrentGrpId. Rétrocompat totale pour classes sans groupes.
     if(seqId&&seanId){
       const _pc2Grp = (typeof getCurrentGrpId==='function') ? getCurrentGrpId(curCls, slotKey) : '';
+      // V11.6.54 — modification après coup : le chapitre a pu changer → toutes les entrées de ce cours repartent
+      if(_mac) Object.keys(S.taskExecution||{}).forEach(k=>{ if(k.indexOf(curCls+'|')===0 && S.taskExecution[k] && S.taskExecution[k].handledInSlot===slotKey) delete S.taskExecution[k]; });
       // 1. Purger les entrées précédentes pour ce slot (re-validation)
       if(typeof deleteTaskExecForSlot==='function'){
         deleteTaskExecForSlot(curCls, _pc2Grp, seqId, seanId, slotKey);
