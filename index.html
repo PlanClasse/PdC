@@ -1672,6 +1672,7 @@ body.pdc-univ-on.pdc-univ-cur-is-custom .pmcard-lay-edit{display:flex !important
 .cls-area{flex:1;overflow:auto;padding:1.5rem;display:flex;flex-direction:column;align-items:flex-start}
 .cls-area > *{margin-inline:auto}
 .cls-area.flipped{transform:rotate(180deg)}
+.cls-area.flipped .seat-sujet{transform:rotate(180deg)}   /* V11.6.56 */
 .cls-area.flipped .seat-n,.cls-area.flipped .seat-nm,.cls-area.flipped .seat-ini,.cls-area.flipped .ilot-tag,.cls-area.flipped .float-lbl{transform:rotate(180deg)}
 
 /* STATS */
@@ -4955,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.55';
+const APP_VERSION = 'v11.6.57';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -13095,6 +13096,8 @@ function _peAppliquer(sl, ev){
   const sc=_tempScopeKey(); if(!sc || !sl || !_peExiste(sc)) return null;
   const P=_ptStore(), k=sc+'|'+sl;
   P[k]={slotKey:sl, scope:sc, cree:Date.now(), source:'eval', titre:ev ? (ev.type+' « '+ev.titre+' »') : '', layouts:JSON.parse(JSON.stringify(S.plansEval[sc].layouts||{}))};
+  try{ const M=S.sujetsManuels, PE=M && M.pe; if(PE) Object.keys(PE).forEach(c=>{   // V11.6.57 — les sujets choisis à la main sur le plan d'évaluation suivent au cours
+    if(c.indexOf(sc+'§')!==0 || !PE[c] || !Object.keys(PE[c]).length) return; const T=M[sl]=M[sl]||{}; if(!T[c]) T[c]=Object.assign({}, PE[c]); }); }catch(e){}
   if(S.plansEvalRefus) delete S.plansEvalRefus[k];
   _ptCache={k:'', v:null}; return k;
 }
@@ -49763,6 +49766,7 @@ function renderClassroom(){
   if(typeof renderClassroomMobile==='function') renderClassroomMobile();
   // V035-V11.3.29 — Plan temporaire : bandeau + entree de menu. Places APRES
   // renderClassroomMobile, qui reecrit le contenu de la vue mobile.
+  try{ _sujApresRendu(area); }catch(e){}   // V11.6.56 — sujets A / B : salle 1 et PdC universel
   try{ _renderTempPlanBanner(); }catch(e){}
   try{ _pdcMajVerrou(); }catch(e){}   // V11.5.86 — cadenas du placement
   try{ _ensureTempPlanMenuItem(); }catch(e){}
@@ -50641,9 +50645,18 @@ function _sujTourner(ring, ok){
   return ring.slice(j+1).concat(ring.slice(0, j+1));
 }
 /** Ordre des places : une chaîne de voisins par table / îlot, et la suite des places isolées. Pure. */
-function _sujChaines(l, seats, ok){
-  const G=S2_GEO[l]; if(!G) return null; seats=seats||[];
+function _sujChaines(l, seats, ok, grille){
+  const G=S2_GEO[l]; seats=seats||[];
   const occ=(i)=>!!seats[i], tables=[], isoles=[];
+  if(!G){   /* V11.6.56 — salle 1 et PdC universel */
+    const dam={};
+    if(l==='classic'){ for(let i=0;i<30;i++) dam[i]=[Math.floor(i/5), i%5]; return {damier:dam}; }   // grille 6 × 5 : damier
+    if(l==='ilots' && typeof ILOT_MAP!=='undefined'){   // îlots 2 × 2 en tour, volantes à la suite
+      Object.keys(ILOT_MAP).forEach(eq=>{ const d=ILOT_MAP[eq]; tables.push(_sujTourner([d[0], d[1], d[3], d[2]], ok)); });
+      (typeof FLOAT_IDX!=='undefined' ? FLOAT_IDX : []).forEach(i=>isoles.push(i)); return {tables, isoles}; }
+    if(Array.isArray(grille)){ grille.forEach((q,i)=>{ if(q && q.row>=0 && q.col>=0) dam[i]=[q.row, q.col]; }); return {damier:dam}; }   // PdC universel : damier
+    return null;
+  }
   if(G.s3){
     (G.ilots || G.tables || []).forEach(u=>{ if(!u.eq) return; const d=u.idx;
       if(G.centreAuto){ tables.push([d[0], d[1], d[2]]); return; }   // Classique 3 : poste, petit côté, grand côté
@@ -50659,19 +50672,34 @@ function _sujChaines(l, seats, ok){
   (G.volantes||[]).forEach(i=>isoles.push(i)); (G.centre||[]).forEach(i=>isoles.push(i));
   return {tables, isoles};
 }
+/** V11.6.56 — Une chaîne de voisins : A, B, A… ; une place choisie à la main (A ou B) donne le ton à ses voisins. Pure. */
+function _sujChaine(ch, ok, F, par, n){
+  const AB=(i)=>F[i]==='A' || F[i]==='B', opp=(x)=>x==='A' ? 'B' : 'A', pose=(i, x)=>{ par[i]=x; n[x]++; };
+  const L=ch.filter(i=>(ok(i) && par[i]==null) || AB(i)), f=L.findIndex(AB);
+  if(f<0){ L.forEach((i,k)=>pose(i, (k%2) ? 'B' : 'A')); return; }
+  let prev=F[L[f]]; for(let k=f-1;k>=0;k--){ prev=opp(prev); pose(L[k], prev); }
+  prev=null; for(let k=f;k<L.length;k++){ const i=L[k]; if(AB(i)){ prev=F[i]; continue; } prev=opp(prev); pose(i, prev); }
+}
 /** Sujets du plan. infoOf(uid) → {absent, version:'classique'|'adaptee'|'amenagee'}.
-    Rend {par:{idx:'A'|'B'|'adaptee'|'amenagee'}, n:{A, B, adaptee, amenagee}} ou null (disposition inconnue). Pure. */
-function _sujCalcul(l, seats, infoOf){
-  seats=seats||[]; const V={};
-  seats.forEach((u,i)=>{ if(!u) return; const f=infoOf(u)||{}; if(f.absent) return; V[i]=f.version||'classique'; });
-  const ok=(i)=>V[i]==='classique', C=_sujChaines(l, seats, ok); if(!C) return null;
-  const par={}, n={A:0, B:0, adaptee:0, amenagee:0};
-  Object.keys(V).forEach(i=>{ if(V[i]!=='classique'){ par[i]=V[i]; n[V[i]]++; } });
-  const pose=(i, k)=>{ const x=(k%2) ? 'B' : 'A'; par[i]=x; n[x]++; };
-  C.tables.forEach(ch=>{ let k=0; ch.forEach(i=>{ if(ok(i) && par[i]==null) pose(i, k++); }); });
-  let k=0; C.isoles.forEach(i=>{ if(ok(i) && par[i]==null) pose(i, k++); });
-  Object.keys(V).forEach(i=>{ if(ok(i) && par[i]==null) pose(i, 0); });   // filet : place hors géométrie
-  return {par, n};
+    forces = {idx: sujet choisi à la main} (V11.6.56), grille = places {row, col} du PdC universel.
+    Rend {par:{idx:'A'|'B'|'adaptee'|'amenagee'}, n:{A, B, adaptee, amenagee}, man:{idx:1}} ou null (disposition inconnue). Pure. */
+function _sujCalcul(l, seats, infoOf, forces, grille){
+  seats=seats||[]; forces=forces||{}; const V={}, F={};
+  seats.forEach((u,i)=>{ if(!u) return; const f=infoOf(u)||{}; if(f.absent) return; V[i]=f.version||'classique'; if(SUJ_VALS.indexOf(forces[i])>=0) F[i]=forces[i]; });
+  const ok=(i)=>V[i]==='classique' && F[i]==null, AB=(i)=>F[i]==='A' || F[i]==='B';
+  const C=_sujChaines(l, seats, (i)=>ok(i) || AB(i), grille); if(!C) return null;
+  const par={}, n={A:0, B:0, adaptee:0, amenagee:0}, man={};
+  Object.keys(V).forEach(i=>{ if(F[i]!=null){ par[i]=F[i]; n[F[i]]++; man[i]=1; } else if(V[i]!=='classique'){ par[i]=V[i]; n[V[i]]++; } });
+  if(C.damier) Object.keys(V).forEach(i=>{ if(!ok(i)) return; const q=C.damier[i], x=(q && (q[0]+q[1])%2) ? 'B' : 'A'; par[i]=x; n[x]++; });
+  else { C.tables.forEach(ch=>_sujChaine(ch, ok, F, par, n)); _sujChaine(C.isoles, ok, F, par, n); }
+  Object.keys(V).forEach(i=>{ if(ok(i) && par[i]==null){ par[i]='A'; n.A++; } });   // filet : place hors géométrie
+  return {par, n, man};
+}
+const SUJ_VALS=['A','B','adaptee','amenagee'];
+/** Clic sur la pastille : sujet suivant (A → B → adapté → aménagé → automatique). Pure. */
+function _sujSuivant(force, actuel){
+  if(force) return force==='amenagee' ? null : SUJ_VALS[SUJ_VALS.indexOf(force)+1];
+  return SUJ_VALS[(SUJ_VALS.indexOf(actuel)+1)%SUJ_VALS.length];
 }
 /** Version du sujet d'après la fiche EBEP. Pure. */
 function _sujVersionFiche(f){
@@ -50690,21 +50718,132 @@ function _sujInfo(uid){
   return {absent:abs, version:_sujVersionFiche(f)};
 }
 /** Le bouton est proposé : salle 2 ou 3, cours avec évaluation prévue, ou plan d'évaluation en modification. */
+/** V11.6.56 — Places du PdC universel affiché (layout personnalisé), sinon null. */
+function _sujGrille(){
+  if(!(S.reglages && S.reglages.pdcUniversel) || typeof layout==='undefined' || layout==='classic' || layout==='ilots' || _s2Est(layout)) return null;
+  const c=getCls(), ld=c && c.layouts && c.layouts[layout]; return (ld && Array.isArray(ld.seats)) ? ld.seats : null;
+}
 function _sujDispo(){
-  if(typeof layout==='undefined' || !_s2Est(layout)) return false;
+  if(typeof layout==='undefined' || !(_s2Est(layout) || layout==='classic' || layout==='ilots' || _sujGrille())) return false;   // V11.6.56 — toutes les salles + PdC universel
   if(typeof _peEdition==='function' && _peEdition()) return true;
   if(typeof curSlotKey==='undefined' || !curSlotKey || !curCls) return false;
   return !!_peEvalDuCours(curSlotKey, curCls);
 }
 function _sujActif(){ return _sujDispo() && !!(S.reglages && S.reglages.sujetsAB); }
+/** V11.6.56 — Sujets choisis à la main, attachés à la PLACE, pour ce cours (ou pour le plan d'évaluation) et cette disposition.
+    S.sujetsManuels[slotKey | 'pe'][scope + '§' + layout] = {idx: sujet}. */
+function _sujCle(){
+  const ed=typeof _peEdition==='function' && _peEdition(), sl=ed ? 'pe' : ((typeof curSlotKey!=='undefined' && curSlotKey) || '');
+  if(!sl) return null; return [sl, ((typeof _tempScopeKey==='function' && _tempScopeKey()) || curCls || '')+'§'+layout];
+}
+function _sujForces(){ const k=_sujCle(); return (k && S.sujetsManuels && S.sujetsManuels[k[0]] && S.sujetsManuels[k[0]][k[1]]) || {}; }
+function _sujEcrire(idx, v){
+  const k=_sujCle(); if(!k) return; if(!S.sujetsManuels || typeof S.sujetsManuels!=='object') S.sujetsManuels={};
+  const M=S.sujetsManuels, lim=toDateStr(new Date(_appNow().getTime()-30*864e5));
+  Object.keys(M).forEach(sl=>{ if(sl!=='pe' && sl.slice(0,10)<lim) delete M[sl]; });   // cours de plus de 30 jours : oubliés
+  const T=(M[k[0]]=M[k[0]]||{}), F=(T[k[1]]=T[k[1]]||{});
+  if(v==null) delete F[idx]; else F[idx]=v;
+  if(!Object.keys(F).length) delete T[k[1]]; if(!Object.keys(T).length) delete M[k[0]];
+  saveS(); renderApp();
+}
+function _sujCycler(idx, actuel){ const F=_sujForces(); _sujEcrire(idx, _sujSuivant(F[idx], actuel)); }
+/* ═══ V11.6.57 — SUJETS ENREGISTRÉS PAR ÉLÈVE (demande du 12/12, « tout seul ») ═══
+   S.sujetsDonnes[slotKey][scope] = {par:{uid: 'A'|'B'|'adaptee'|'amenagee'}, lay, maj}. Écrit tout seul quand les sujets
+   s'affichent sur un cours (jamais sur le plan d'évaluation), à chaque changement, jusqu'à la fin du jour du cours ; ensuite
+   FIGÉ : le plan du cours passé montre les sujets enregistrés (clic = sujet suivant pour l'élève). Jamais purgé.
+   Relu par la saisie des notes (pastille, filtre, tri), la fenêtre de l'élève, la fiche retour et l'export Excel.
+   Sujet choisi à la saisie (rattrapage d'un absent…) : ev.res[uid].suj, prime sur l'enregistrement. */
+function _sujStore(){ if(!S.sujetsDonnes || typeof S.sujetsDonnes!=='object') S.sujetsDonnes={}; return S.sujetsDonnes; }
+function _sujEnrCle(){ const k=_sujCle(); if(!k || k[0]==='pe') return null; return [k[0], String(k[1]).split('§')[0]]; }
+function _sujEnrLire(){ const k=_sujEnrCle(), T=k && (S.sujetsDonnes||{})[k[0]]; return (T && T[k[1]]) || null; }
+/** Le jour du cours est passé. Pure (hors horloge). */
+function _sujPasse(sl){ return String(sl||'').slice(0,10) < toDateStr(_appNow()); }
+/** Places → élèves : {uid: sujet}. Pure. */
+function _sujParEleve(R, seats){ const o={}; Object.keys((R && R.par)||{}).forEach(i=>{ const u=(seats||[])[i]; if(u) o[u]=R.par[i]; }); return o; }
+/** Résultat figé, élèves → places. Pure. */
+function _sujDepuisEnr(E, seats){
+  const par={}, n={A:0, B:0, adaptee:0, amenagee:0}, P=(E && E.par)||{};
+  Object.keys(P).forEach(u=>{ if(n[P[u]]!=null) n[P[u]]++; });
+  (seats||[]).forEach((u,i)=>{ if(u && P[u]) par[i]=P[u]; });
+  return {par, n, man:{}, fige:true, maj:(E && E.maj)||0};
+}
+/** Mémorise les sujets affichés s'ils ont changé (cours du jour ou à venir). Rend R (avec R.maj). */
+function _sujEnregistrer(R, seats, lay){
+  const k=_sujEnrCle(); if(!k || !R || _sujPasse(k[0])) return R;
+  const par=_sujParEleve(R, seats); if(!Object.keys(par).length) return R;   // plan vide : rien à garder
+  const D=_sujStore(), T=D[k[0]]=D[k[0]]||{}, E=T[k[1]];
+  if(E && JSON.stringify(E.par||{})===JSON.stringify(par)){ R.maj=E.maj; return R; }
+  T[k[1]]={par, lay:lay||'', maj:Date.now()}; R.maj=T[k[1]].maj;
+  if(typeof _peSauverCopie==='function') _peSauverCopie();   // différé : on est dans le rendu
+  return R;
+}
+/** Sujets du plan affiché : figés (jour passé + enregistrés), sinon calculés puis enregistrés. */
+function _sujResultat(lay, seats, grille){
+  const k=_sujEnrCle(), E=k ? _sujEnrLire() : null;
+  if(E && _sujPasse(k[0])) return _sujDepuisEnr(E, seats);
+  return _sujEnregistrer(_sujCalcul(lay, seats, _sujInfo, _sujForces(), grille), seats, lay);
+}
+/** Clic sur une pastille du plan : cours passé et figé → sujet suivant de l'ÉLÈVE ; sinon choix sur la place. */
+function _sujClic(idx, v){
+  const k=_sujEnrCle(), E=k ? _sujEnrLire() : null;
+  if(E && _sujPasse(k[0])){ const u=((getCls()||{}).seats||[])[idx]; if(!u) return; E.par=E.par||{};
+    E.par[u]=SUJ_VALS[(SUJ_VALS.indexOf(E.par[u])+1)%SUJ_VALS.length]; E.maj=Date.now(); saveS(); renderApp(); return; }
+  _sujCycler(idx, v);
+}
+/** « Sujet A », « Sujet adapté »… ou ''. Pure. */
+function _sujLib(v){ const st=SUJ_STYLE[v]; return st ? 'Sujet '+((v==='A' || v==='B') ? v : st[0].toLowerCase()) : ''; }
+/** Sujets d'une évaluation du carnet : {uid: sujet}. Cours de l'évaluation (même créneau), sinon cours de la même date ;
+    ev.res[uid].suj prime. Limité aux élèves ciblés. */
+function _sujDeEval(ev, sansChoix){
+  const o={}; if(!ev) return o; const D=S.sujetsDonnes||{}, dans={}; let C=[]; try{ C=_evlCible(ev).eleves||[]; }catch(e){} C.forEach(u=>{ dans[u]=1; });
+  const prendre=(T)=>Object.keys(T||{}).forEach(sc=>{ const P=(T[sc]||{}).par||{}; Object.keys(P).forEach(u=>{ if(dans[u] && o[u]==null && SUJ_VALS.indexOf(P[u])>=0) o[u]=P[u]; }); });
+  if(ev.slotKey && D[ev.slotKey]) prendre(D[ev.slotKey]);
+  if(!Object.keys(o).length && ev.date) Object.keys(D).sort().forEach(sl=>{ if(sl.slice(0,10)===String(ev.date)) prendre(D[sl]); });
+  if(!sansChoix) Object.keys(ev.res||{}).forEach(u=>{ const v=(ev.res[u]||{}).suj; if(dans[u] && SUJ_VALS.indexOf(v)>=0) o[u]=v; });
+  return o;
+}
+/** Sujet suivant à la saisie : A → B → adapté → aménagé (→ aucun s'il n'y a rien d'enregistré). Pure. */
+function _sujSuivantEval(v, base){ const c=base ? SUJ_VALS : SUJ_VALS.concat([null]); const x=c[(c.indexOf(v==null ? null : v)+1)%c.length]; return x; }
+/** Pastille du sujet dans la saisie des notes (createElement). Clic : sujet suivant, noté sur l'évaluation (ev.res[u].suj). */
+function _sujPastilleEval(ev, u, SJ, apres, grand){
+  const v=SJ[u], st=SUJ_STYLE[v], r=((ev.res||{})[u])||{};
+  const b=document.createElement('button'); b.type='button'; b.className='evl-suj'+(v ? ' evl-suj-'+v : ' evl-suj-aucun'); b.dataset.sujet=v||'';
+  b.textContent=st ? (grand ? _sujLib(v) : st[0]) : '＋ sujet';
+  b.title=(st ? _sujLib(v)+(r.suj ? ' (choisi ici)' : ' (enregistré avec le plan)') : 'Aucun sujet enregistré (absent ce jour-là ?)')+' · clic : sujet suivant';
+  b.style.cssText='margin-right:7px;padding:0 7px;min-width:22px;border-radius:6px;font:inherit;font-size:'+(grand ? '13px' : '11px')+';font-weight:900;line-height:'+(grand ? '22px' : '17px')+';cursor:pointer;vertical-align:1px;white-space:nowrap;'+(st ? 'border:0;background:'+st[1]+';color:#fff' : 'border:1.5px dashed #9CA3AF;background:#fff;color:#6B7280');
+  ['pointerdown','mousedown'].forEach(t=>b.addEventListener(t, e=>e.stopPropagation()));
+  b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); const base=_sujDeEval(ev, true)[u], nx=_sujSuivantEval(v, base);
+    const res=ev.res=ev.res||{}, rr=res[u]=res[u]||{}; if(nx==null || nx===base) delete rr.suj; else rr.suj=nx; if(!Object.keys(rr).length) delete res[u];
+    _evlSauver(ev); if(apres) apres(); };
+  return b;
+}
+function _sujToutAuto(){ const k=_sujCle(); if(k && S.sujetsManuels && S.sujetsManuels[k[0]]){ delete S.sujetsManuels[k[0]][k[1]]; if(!Object.keys(S.sujetsManuels[k[0]]).length) delete S.sujetsManuels[k[0]]; } saveS(); renderApp(); }
+/** Salle 1 et PdC universel : pastilles posées après le rendu, barre en haut à droite de la zone du plan (createElement). */
+function _sujApresRendu(area){
+  if(!area) return; const old=document.getElementById('suj-hote'); if(old) old.remove();
+  area.style.paddingTop=''; area.style.position='';
+  if(_s2Est(layout) || !_sujDispo()) return;
+  const seats=getCls().seats||[], R=_sujActif() ? _sujResultat(layout, seats, _sujGrille()) : null;   // V11.6.57 — enregistrés / figés
+  const h=document.createElement('div'); h.id='suj-hote';
+  h.style.cssText='position:absolute;top:6px;right:10px;z-index:30;margin:0'+(area.classList.contains('flipped') ? ';transform:rotate(180deg)' : '');
+  area.style.position='relative'; area.style.paddingTop='38px';
+  _sujBarre(h, R); const bx=h.querySelector('#suj-barre'); if(bx){ bx.style.position='static'; }
+  area.appendChild(h);
+  if(R) area.querySelectorAll('.seat[data-seat-idx]').forEach(el=>{ const i=+el.dataset.seatIdx; if(seats[i] && R.par[i]) _sujBadge(el, R.par[i], R.man[i], i); });
+}
 function _sujBasculer(){ if(!S.reglages) S.reglages={}; S.reglages.sujetsAB=!S.reglages.sujetsAB; saveS(); renderApp(); }
 const SUJ_STYLE={A:['A','#1D4ED8'], B:['B','#C2410C'], adaptee:['Adapté','#7C3AED'], amenagee:['Aménagé','#0F766E']};
 /** Lettre du sujet sur la place (createElement). */
-function _sujBadge(seat, v){
+function _sujBadge(seat, v, man, idx){
   const st=SUJ_STYLE[v]; if(!seat || !st) return;
-  const b=document.createElement('span'); b.className='seat-sujet seat-sujet-'+v; b.textContent=st[0];
-  b.title=v==='A' || v==='B' ? 'Sujet '+v : 'Sujet '+st[0].toLowerCase();
-  b.style.cssText='position:absolute;top:-9px;left:6px;z-index:4;padding:0 6px;border-radius:8px;box-shadow:0 0 0 1.5px #fff;background:'+st[1]+';color:#fff;font-size:11px;font-weight:900;line-height:16px;pointer-events:none;white-space:nowrap';
+  const b=document.createElement('span'); b.className='seat-sujet seat-sujet-'+v+(man ? ' manuel' : ''); b.textContent=st[0]+(man ? ' 🔒' : '');
+  b.title=(v==='A' || v==='B' ? 'Sujet '+v : 'Sujet '+st[0].toLowerCase())+(man ? ' (choisi à la main)' : '')+' · clic : sujet suivant (A, B, adapté, aménagé, automatique)';
+  b.style.cssText='position:absolute;top:-9px;left:6px;z-index:4;padding:0 6px;border-radius:8px;box-shadow:0 0 0 '+(man ? '2px #111418' : '1.5px #fff')+';background:'+st[1]+';color:#fff;font-size:11px;font-weight:900;line-height:16px;white-space:nowrap;cursor:pointer;user-select:none';
+  if(idx!=null){   // V11.6.56 — choix à la main, sans ouvrir la fenêtre de l'élève ni lancer un déplacement
+    const stop=(e)=>{ e.stopPropagation(); }; ['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','dblclick'].forEach(t=>b.addEventListener(t, stop));
+    b.draggable=false; b.addEventListener('dragstart', e=>{ e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); _sujClic(idx, v); }); }   // V11.6.57 — cours passé : sur l'élève
+  else b.style.pointerEvents='none';
   seat.appendChild(b);
 }
 /** Bouton et totaux au-dessus du plan (createElement). R = _sujCalcul ou null. */
@@ -50721,6 +50860,15 @@ function _sujBarre(coin, R){
     const p=document.createElement('span'); p.className='suj-total'; p.dataset.sujet=k;
     p.style.cssText='display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:6px;background:'+st[1]+';color:#fff;font-weight:800;white-space:nowrap';
     p.textContent=(k==='A' || k==='B' ? 'Sujet '+k : st[0])+' : '+n; box.appendChild(p); });
+  if(on && R.maj){ const e=document.createElement('span'); e.id='suj-enr'; const d=new Date(R.maj), hh=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');   // V11.6.57
+    e.textContent=R.fige ? '💾 Enregistrés le '+String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0') : '💾 Enregistrés · '+hh;
+    e.title=R.fige ? 'Sujets enregistrés pendant le cours (repris dans la saisie des notes). Clic sur une pastille : sujet suivant pour cet élève.' : 'Le sujet de chaque élève est enregistré tout seul et repris dans la saisie des notes. Figé après le jour du cours.';
+    e.style.cssText='padding:1px 7px;border-radius:6px;font-size:11.5px;font-weight:700;color:#15803D;background:#DCFCE7;border:1px solid #86EFAC;white-space:nowrap';
+    box.appendChild(e); }
+  if(on && R.man && Object.keys(R.man).length){ const a=document.createElement('button'); a.type='button'; a.id='suj-auto';   // V11.6.56
+    a.textContent='↺ Tout en auto'; a.title='Efface les sujets choisis à la main pour ce cours';
+    a.style.cssText='padding:2px 8px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid var(--brd2);background:var(--sur);color:var(--tx)';
+    a.onclick=()=>_sujToutAuto(); box.appendChild(a); }
   coin.appendChild(box);
 }
 /** V11.6.24 — Salles 2 et 3 : hauteur COMMUNE des tuiles, sans les lignes de statuts.
@@ -50797,7 +50945,7 @@ function renderSalle2(area){
     const on=_s3Tables(); tb.style.cssText='margin-left:12px;padding:3px 10px;border-radius:6px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #92400E;'+(on ? 'background:#92400E;color:#fff' : 'background:var(--sur);color:#92400E');
     tb.textContent=on ? '🪑 Tables affichées' : '🪑 Afficher les tables'; tb.title='Dessine les tables de la salle (pour l’expliquer aux élèves les premiers cours). Les places ne changent pas.';
     tb.onclick=()=>_s3BasculerTables(); bar.appendChild(tb); }
-  const SUJ=_sujActif() ? _sujCalcul(lay, seats, _sujInfo) : null;   // V11.6.41 — sujets A / B d'une évaluation
+  const SUJ=_sujActif() ? _sujResultat(lay, seats) : null;   // V11.6.57 — enregistrés / figés   // V11.6.41 — sujets A / B d'une évaluation
   try{ _sujBarre(coin, SUJ); }catch(e){}
   coin.appendChild(bar); area.appendChild(coin);   // V11.6.24 — plus de barre au-dessus du plan
   // V11.6.27 — tuiles agrandies par des statuts : ce qui est dessous (dans la même zone) descend
@@ -50844,7 +50992,7 @@ function renderSalle2(area){
     s.style.cssText='border-radius:'+p.br+';width:'+p.w+'px;height:'+(p.h+_hPlus)+'px;top:'+(p.y+dy(p.x,p.y))+'px;left:'+p.x+'px;';
     if(p.allee){ s.classList.add('s2-allee'); s.title='Table individuelle (allée) : placement manuel seulement'; }   // V11.6.4
     _applyGenderColor(s, name);
-    if(SUJ && name && SUJ.par[p.idx]) _sujBadge(s, SUJ.par[p.idx]);   // V11.6.41
+    if(SUJ && name && SUJ.par[p.idx]) _sujBadge(s, SUJ.par[p.idx], SUJ.man[p.idx], p.idx);   // V11.6.41 ; V11.6.56 : clic
     if(p.integre) s.classList.add('s3-integre');   // V11.6.36 — place sans cadre, sur la table en L
     else if(p.c){ s.style.borderLeft='7px solid '+p.c; s.classList.add('s3-place'); }   // V11.6.14 — couleur de l'équipe
     wrap.appendChild(s);
@@ -65303,7 +65451,9 @@ function _evxDonnees(ev){
   const CR=(!PQ && ev.mode!=='note' && g) ? (g.criteres||[]) : [], nNiv=((g && g.niveaux)||EVL_NIV_DEFAUT).length-1;
   const avecNote=ev.mode!=='crit', b=Number(ev.bareme)||20, r2=(x)=>Math.round(x*100)/100;
   const maxT=r2(Q.filter(q=>!q.neu).reduce((a,q)=>a+q.max,0));
-  const tete=['Élève'].concat(Q.map(q=>q.nom+(q.neu ? ' (neutralisée)' : ' (/'+_evlFmt(q.max)+')')), CR.map(c=>String(c.l||'')+' (/'+nNiv+')'),
+  const lot0=(ev.lot ? _evlListe().filter(e=>e.lot===ev.lot) : [ev]), SJL={}; lot0.forEach(e=>{ SJL[e.id]=(typeof _sujDeEval==='function') ? _sujDeEval(e) : {}; });   // V11.6.57 — colonne Sujet
+  const avecSuj=Object.keys(SJL).some(k=>Object.keys(SJL[k]).length>0), nS=avecSuj ? 1 : 0;
+  const tete=['Élève'].concat(avecSuj ? ['Sujet'] : [], Q.map(q=>q.nom+(q.neu ? ' (neutralisée)' : ' (/'+_evlFmt(q.max)+')')), CR.map(c=>String(c.l||'')+' (/'+nNiv+')'),
     PQ ? ['Total (/'+_evlFmt(maxT)+')'] : [], avecNote ? ['Note (/'+_evlFmt(b)+')'] : [], ['Remarque']);
   const lot=(ev.lot ? _evlListe().filter(e=>e.lot===ev.lot) : [ev]).slice().sort((a,c)=>String(a.cls).localeCompare(String(c.cls),'fr',{numeric:true}));
   const exclues=[], classes=[];
@@ -65322,18 +65472,18 @@ function _evxDonnees(ev){
       if(PQ && !R.code && R.pq && R.pq.saisies && !R.pq.complet) rem.push('saisie incomplète');
       const com=_evlCom(e, u); if(com) rem.push('💬 '+com);
       rec.push({cls:String(e.cls).toUpperCase(), nom:getFullName(u)||u, qv, cv, tot, note, nn:!!R.nn,
-        cel:[getFullName(u)||u].concat(cel, cv.map(x=>x==null ? '' : x), PQ ? [tot==null ? '' : tot] : [], avecNote ? [R.code || (note==null ? '' : note)] : [], [rem.join(' · ')])}); });
+        cel:[getFullName(u)||u].concat(avecSuj ? [_sujLib((SJL[e.id]||{})[u])] : [], cel, cv.map(x=>x==null ? '' : x), PQ ? [tot==null ? '' : tot] : [], avecNote ? [R.code || (note==null ? '' : note)] : [], [rem.join(' · ')])}); });
     classes.push({cls:String(e.cls).toUpperCase(), rec}); });
   const moy=(L)=>{ const N=L.filter(x=>x!=null); return N.length ? r2(N.reduce((a,x)=>a+x,0)/N.length) : ''; };
   const pied=(R, n0)=>{ const vide=Array(n0).fill(''), L=[];
     L.push(['Moyenne'].concat(vide.slice(1), Q.map((q,k)=>moy(R.map(x=>x.qv[k]))), CR.map((c,k)=>moy(R.map(x=>x.cv[k]))), PQ ? [moy(R.map(x=>x.tot))] : [], avecNote ? [moy(R.filter(x=>!x.nn).map(x=>x.note))] : [], ['']));
     if(PQ) L.push(['Réussite (%)'].concat(vide.slice(1), Q.map((q,k)=>{ const N=R.map(x=>x.qv[k]).filter(x=>x!=null); return (N.length && q.max) ? Math.round(100*N.reduce((a,x)=>a+x,0)/(N.length*q.max)) : ''; }), CR.map(()=>''), [''], avecNote ? [''] : [], ['']));
     return L; };
-  const larg=(n0)=>Array(n0-1).fill(6).concat([28], Q.map(()=>11), CR.map(()=>16), PQ ? [11] : [], avecNote ? [11] : [], [44]);
+  const larg=(n0)=>Array(n0-1-nS).fill(6).concat([28], nS ? [13] : [], Q.map(()=>11), CR.map(()=>16), PQ ? [11] : [], avecNote ? [11] : [], [44]);
   const titre=String(ev.titre||'Évaluation'), pris=[], feuilles=[];
   if(classes.length>1){ const R=[].concat(...classes.map(k=>k.rec));
-    feuilles.push({nom:_evxNomFeuille('Toutes classes', pris), lignes:[[titre+' · '+classes.map(k=>k.cls).join(', ')+' · '+(ev.date||'')], [], ['Classe'].concat(tete)].concat(R.map(x=>[x.cls].concat(x.cel)), [[]], pied(R, 2)), larg:larg(2)}); }
-  classes.forEach(k=>feuilles.push({nom:_evxNomFeuille(k.cls, pris), lignes:[[titre+' · '+k.cls+' · '+(ev.date||'')], [], tete].concat(k.rec.map(x=>x.cel), [[]], pied(k.rec, 1)), larg:larg(1)}));
+    feuilles.push({nom:_evxNomFeuille('Toutes classes', pris), lignes:[[titre+' · '+classes.map(k=>k.cls).join(', ')+' · '+(ev.date||'')], [], ['Classe'].concat(tete)].concat(R.map(x=>[x.cls].concat(x.cel)), [[]], pied(R, 2+nS)), larg:larg(2+nS)}); }
+  classes.forEach(k=>feuilles.push({nom:_evxNomFeuille(k.cls, pris), lignes:[[titre+' · '+k.cls+' · '+(ev.date||'')], [], tete].concat(k.rec.map(x=>x.cel), [[]], pied(k.rec, 1+nS)), larg:larg(1+nS)}));
   const nom='notes-'+titre.replace(/[\\\/:*?"<>|]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)+'-'+(ev.date||'')+'.xlsx';
   return {nom, feuilles, exclues};
 }
@@ -66074,8 +66224,22 @@ function _evlRendreSaisie(corps){
   hd.appendChild(_evlBtn('🧾 Fiches retour','', ()=>openFicheRetour(ev.id), 'Fiche à remettre à chaque élève'));   // V11.6.46
   { const b=_evlBtn('📈 Analyser','border:2px solid #257DE0;color:#1D4ED8', ()=>_evaOuvrir(ev.id), 'Questions, compétences et notes, classe par classe'); b.id='evl-analyser-saisie'; hd.appendChild(b); }   // V11.6.45
   if(!C.eleves.length){ corps.appendChild(_evlEl('div','color:var(--tx3);padding:12px','Aucun élève ciblé.')); return; }
-  if(vue==='colonnes') return _evlRendreSaisieNotes(corps, ev, g, C);
-  if(vue==='eleve') return _evlRendreSaisieEleve(corps, ev, g, C);
+  const SJ=_sujDeEval(ev), sjOn=Object.keys(SJ).length>0 && !(ev.parGroupe && C.groupes.length);   // V11.6.57 — sujets A / B enregistrés avec le plan
+  let CV=C;
+  if(sjOn){ const F=(_evl.sujF=_evl.sujF||{}), T=(_evl.sujTri=_evl.sujTri||{}), tri=!!T[ev.id], cle=(u)=>SJ[u]||'aucun', cnt={}; let f=F[ev.id]||'';
+    C.eleves.forEach(u=>{ cnt[cle(u)]=(cnt[cle(u)]||0)+1; }); if(f && !cnt[f]){ f=''; F[ev.id]=''; }
+    const bar=_evlEl('div','display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-2px 0 10px'); bar.id='evl-suj-filtre';
+    bar.appendChild(_evlEl('b','font-size:12px;color:var(--tx3);margin-right:2px','📝 Sujet :'));
+    [['','Tous',C.eleves.length],['A','A',cnt.A],['B','B',cnt.B],['adaptee','Adapté',cnt.adaptee],['amenagee','Aménagé',cnt.amenagee],['aucun','Sans sujet',cnt.aucun]].forEach(([k,l,nb])=>{ if(k && !nb) return;
+      const c=_evlChip(l+' · '+(nb||0), f===k, ()=>{ F[ev.id]=k; _evl.cur=null; _evlRendre(); }, k ? 'N’afficher que ces élèves' : 'Tous les élèves'); c.dataset.sujet=k||'tous'; bar.appendChild(c); });
+    bar.appendChild(_evlEl('span','flex:1'));
+    { const c=_evlChip('⇅ Trier par sujet', tri, ()=>{ T[ev.id]=!tri; _evl.cur=null; _evlRendre(); }, 'A, puis B, adapté, aménagé, sans sujet'); c.id='evl-suj-tri'; bar.appendChild(c); }
+    corps.appendChild(bar);
+    let L=C.eleves.filter(u=>!f || cle(u)===f);
+    if(tri){ const rang=(u)=>{ const i=SUJ_VALS.indexOf(SJ[u]); return i<0 ? 9 : i; }; L=L.map((u,i)=>[u,i]).sort((a,b)=>rang(a[0])-rang(b[0]) || a[1]-b[1]).map(x=>x[0]); }
+    CV=Object.assign({}, C, {eleves:L, sj:SJ}); }
+  if(vue==='colonnes') return _evlRendreSaisieNotes(corps, ev, g, CV);
+  if(vue==='eleve') return _evlRendreSaisieEleve(corps, ev, g, CV);
   const aide=_evlEl('div','font-size:13px;font-weight:700;color:#fff;background:#111418;border-radius:10px;padding:8px 12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px 16px');   // V11.5.66 — bande noire
   const kb=(t)=>_evlEl('b','font-size:12px;border:2px solid #fff;border-radius:5px;padding:0 5px;color:#fff;background:transparent', t);   // V11.5.70 — lisible sur la bande noire
   [[['0','–',String(N.length-1)],'niveau'],[['A','D','N'],'Abs · Disp · NR'],[['*'],'comme au-dessus'],[['C'],'commentaire'],[['⌫'],'effacer'],[['Tab','→'],'critère suivant'],[['Entrée','↓'],'élève suivant']].forEach(([K,t])=>{ const s=_evlEl('span'); K.forEach(k=>k==='–'?s.appendChild(document.createTextNode('–')):s.appendChild(kb(k))); s.appendChild(document.createTextNode(' '+t)); aide.appendChild(s); });
@@ -66091,7 +66255,7 @@ function _evlRendreSaisie(corps){
   const refaire=()=>{ _evlSauver(ev); _evlRendre(); };
   const lignes=[];   // {t:'g', gid, m} | {t:'e', u, gid}
   if(ev.parGroupe && C.groupes.length) C.groupes.forEach(G=>{ lignes.push({t:'g', gid:G.id, G}); G.m.forEach(u=>lignes.push({t:'e', u, gid:G.id})); });
-  else C.eleves.forEach(u=>lignes.push({t:'e', u, gid:''}));
+  else CV.eleves.forEach(u=>lignes.push({t:'e', u, gid:''}));   // V11.6.57 — filtre / tri par sujet
   const cur=_evl.cur=_evl.cur && _evl.cur.ev===ev.id ? _evl.cur : {ev:ev.id, r:0, c:0};
   cur.r=Math.max(0, Math.min(lignes.length-1, cur.r)); cur.c=Math.max(0, Math.min(Math.max(0,nCol-1), cur.c));
   const marquer=(z, ri, ci)=>{ z.dataset.r=ri; z.dataset.c=ci; z.addEventListener('pointerdown', ()=>{ cur.r=ri; cur.c=ci; }); if(ri===cur.r && ci===cur.c){ z.style.outline='4px solid #111418'; z.style.outlineOffset='-4px'; z.style.background='#FFFFFF'; z.id='evl-cur'; } };
@@ -66109,7 +66273,7 @@ function _evlRendreSaisie(corps){
     const etat=_evlEtatLigne(ev, crit, R); tr.dataset.etat=etat;   // V11.5.51
     if(etat==='abs'){ tr.style.background='#B91C1C'; tr.style.color='#fff'; }   // V11.5.66 — absent : rouge plein
     if(ri===cur.r){ tr.style.background=EVL_JAUNE; tr.style.color='#111418'; tr.style.boxShadow='inset 0 3px 0 #111418, inset 0 -3px 0 #111418'; tr.classList.add('evl-ligne-active'); }   // ligne en cours : jaune plein
-    const n=td('font-weight:700;'+(gid?'padding-left:20px':'')+(ri===cur.r?';font-size:15px;font-weight:800':'')+(etat==='note' && ri!==cur.r?';opacity:.5':'')); n.textContent=(ri===cur.r?'▶ ':'')+(etat==='note'?'✓ ':'')+(getFullName(u)||u); if(R.ajuste){ n.appendChild(_evlEl('span','font-size:10.5px;color:#B45309;font-weight:600',' · ajusté')); }
+    const n=td('font-weight:700;'+(gid?'padding-left:20px':'')+(ri===cur.r?';font-size:15px;font-weight:800':'')+(etat==='note' && ri!==cur.r?';opacity:.5':'')); n.textContent=(ri===cur.r?'▶ ':'')+(etat==='note'?'✓ ':'')+(getFullName(u)||u); if(sjOn) n.insertBefore(_sujPastilleEval(ev, u, SJ, ()=>{ _evl.clavier=true; _evlRendre(); }), n.firstChild);   /* V11.6.57 */ if(R.ajuste){ n.appendChild(_evlEl('span','font-size:10.5px;color:#B45309;font-weight:600',' · ajusté')); }
     { const eb=_evlEbepEleve(u, ev.cls); if(eb){ const x=_evlEl('span','margin-left:7px;font-size:10px;font-weight:600;color:#166534;background:#DCFCE7;border-radius:4px;padding:1px 5px;vertical-align:1px', eb); x.className='evl-ebep'; x.title='Besoins particuliers (fiche EBEP)'; n.appendChild(x); } }   // V11.5.63
     n.appendChild(_evlBtnCom(ev, u, ()=>{ _evl.clavier=true; _evlRendre(); }));   // V11.5.67
     tr.appendChild(n);
@@ -66285,7 +66449,7 @@ function _evlRendreSaisieNotes(corps, ev, g, C){
       k3.appendChild(_evlEl('div','font-size:13px;color:var(--tx2)', ab.map(u=>getFullName(u)||u).join(', '))); } };
   const aller=(j)=>{ if(j==null || j<0 || j>=n) return; const p=cur.r; cur.r=j; style(p); style(j); const x=inputs[j]; try{ x.focus({preventScroll:false}); x.select(); }catch(e){} };
   U.forEach((u, i)=>{ const tr=_evlEl('div','display:grid;grid-template-columns:minmax(0,1fr) auto 92px;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #C9CDD3;cursor:pointer'); tr.className='evl-col-l'; tr.dataset.u=u; rows.push(tr);
-    const nm=_evlEl('div','font-weight:800;min-width:0'); const sp=_evlEl('span'); sp.className='evl-nom'; nm.appendChild(sp);
+    const nm=_evlEl('div','font-weight:800;min-width:0'); const sp=_evlEl('span'); sp.className='evl-nom'; if(C.sj) nm.appendChild(_sujPastilleEval(ev, u, C.sj, ()=>{ _evl.clavier=true; _evlRendre(); })); nm.appendChild(sp);   // V11.6.57
     const eb=_evlEbepEleve(u, ev.cls); if(eb){ const x=_evlEl('span','margin-left:7px;font-size:10px;font-weight:700;color:#fff;background:#15803D;border-radius:4px;padding:1px 5px;vertical-align:1px', eb); x.className='evl-ebep'; nm.appendChild(x); }
     { const za=_evlEl('span'); za.className='evl-za'; nm.appendChild(za); }
     tr.appendChild(nm);
@@ -66328,6 +66492,7 @@ function _evlRendreSaisieEleve(corps, ev, g, C){
   const main=_evlEl('div','flex:999 1 600px;min-width:0;background:var(--sur);border:3px solid #111418;border-radius:14px;overflow:hidden;outline:none'); main.id='evl-un-eleve'; main.tabIndex=0; box.appendChild(main);
   const hd=_evlEl('div','background:'+EVL_JAUNE+';color:#111418;padding:14px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-bottom:3px solid #111418'); main.appendChild(hd);
   hd.appendChild(_evlEl('div','font-size:27px;font-weight:800', getFullName(u)||u));
+  if(C.sj) hd.appendChild(_sujPastilleEval(ev, u, C.sj, ()=>{ _evl.clavier=true; _evlRendre(); }, true));   // V11.6.57
   { const eb=_evlEbepEleve(u, ev.cls); if(eb){ const x=_evlEl('span','font-size:12.5px;font-weight:800;color:#fff;background:#15803D;padding:3px 8px;border-radius:5px', eb); x.className='evl-ebep'; hd.appendChild(x); } }
   if(gid){ const G=C.groupes.find(x=>x.id===gid); hd.appendChild(_evlEl('span','font-size:13px;font-weight:800', '👥 '+((G&&G.nom)||''))); }
   { const mq=_evlMarqueAdapte(ev, g, u, R); if(mq){ mq.style.fontSize='12.5px'; mq.style.padding='3px 8px'; hd.appendChild(mq); } }
@@ -66621,6 +66786,7 @@ function _frFicheEl(ev, g, uid, o, moy){
   const b=_evlEl('div','display:flex;align-items:flex-start'); ent.appendChild(b);
   let dl=ev.date||''; try{ dl=new Date(ev.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}); }catch(e){}
   const ti=_evlEl('div'); ti.className='fr-ti'; ti.appendChild(_evlEl('b',null,ev.titre||'Évaluation')); ti.appendChild(_evlEl('div',null,dl)); b.appendChild(ti);
+  { const sj=_sujLib(_sujDeEval(ev)[uid]); if(sj){ const x=_evlEl('div','font-weight:800',sj); x.className='fr-suj'; ti.appendChild(x); } }   // V11.6.57
   if(o.note && ev.mode!=='crit'){ const nt=_evlEl('div'); nt.className='fr-nt';
     if(D.R.code) nt.textContent=D.R.code; else { nt.appendChild(document.createTextNode(D.R.note!=null ? _evlFmt(D.R.note) : '…')); nt.appendChild(_evlEl('small',null,' / '+_evlFmt(ev.bareme||20)+(D.R.nn?' (non comptée)':''))); }
     b.appendChild(nt); }
@@ -67021,8 +67187,8 @@ function _evlLignePopup(uid){
   const cls=(typeof curCls!=='undefined') ? curCls : '', sk=(typeof curSlotKey!=='undefined') ? curSlotKey : '';
   const L=_evlDuCours(cls, sk).filter(ev=>_evlCible(ev).eleves.indexOf(uid)>=0); if(!L.length) return;
   z=document.createElement('div'); z.id='stp-evl'; z.style.cssText='display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 2px';
-  L.forEach(ev=>{ const g=_evlGrille(ev.grilleId), C=_evlCible(ev), R=_evlResultat(ev, g, uid, ev.parGroupe ? _evlGroupeDe(C, uid) : ''); const t=_evlTexte(ev, g, R);
-    const b=_evlBtn('📊 '+ev.titre+(t?' · '+t.split(' · ')[0]:''),'font-size:11.5px;padding:3px 9px;min-height:26px;background:#FEF9C3;border-color:#FDE68A;color:#854D0E', ()=>{ _evlPopEleve(ev.id, uid); }, 'Évaluer cet élève'); z.appendChild(b); });
+  L.forEach(ev=>{ const g=_evlGrille(ev.grilleId), C=_evlCible(ev), R=_evlResultat(ev, g, uid, ev.parGroupe ? _evlGroupeDe(C, uid) : ''); const t=_evlTexte(ev, g, R), sj=_sujLib(_sujDeEval(ev)[uid]);   // V11.6.57
+    const b=_evlBtn('📊 '+ev.titre+(sj?' · '+sj:'')+(t?' · '+t.split(' · ')[0]:''),'font-size:11.5px;padding:3px 9px;min-height:26px;background:#FEF9C3;border-color:#FDE68A;color:#854D0E', ()=>{ _evlPopEleve(ev.id, uid); }, 'Évaluer cet élève'); z.appendChild(b); });
   const ap=document.getElementById('stp-aff'); const ref=ap || head; ref.parentNode.insertBefore(z, ref.nextSibling);
 }
 /** Volet droit : « 📊 titre » des évaluations rattachées au cours. */
