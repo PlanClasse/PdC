@@ -4381,6 +4381,7 @@ window._simHandleDisable = _simHandleDisable;
                 <button class="pmcard" onclick="importPlanDeClasse();closePlusMenu()"><span class="pmcard-ic">📥</span>Importer plan</button>
                 <button class="pmcard" onclick="printPlanPdf();closePlusMenu()"><span class="pmcard-ic">🖨️</span>Imprimer / PDF</button>
                 <button class="pmcard" onclick="syncNowSmart();closePlusMenu()"><span class="pmcard-ic">🔄</span>Synchroniser</button>
+                <button class="pmcard" onclick="closePlusMenu();_svgOuvrir()"><span class="pmcard-ic">🕰️</span>Sauvegardes</button>
               </div>
 
               <div class="pm-zone pm-zone--plan">
@@ -4912,7 +4913,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.49';
+const APP_VERSION = 'v11.6.52';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -20803,6 +20804,10 @@ const _PAL_ACTIONS = [
    sub:'Paramètres › 💾 Données › Sauvegardes et synchro',
    kw:'import importer sauvegarde json backup restaurer restauration',
    run:()=>{ _palDeep('donnees','psec-stockage'); }},
+  {id:'act-svg', icon:'🕰️', label:'Explorer les sauvegardes…',
+   sub:'Comparer une sauvegarde à maintenant, réintroduire ce qui a été perdu',
+   kw:'sauvegarde sauvegardes backup backups historique comparer restaurer récupérer perdu perte synchro réintroduire',
+   run:()=>{ _svgOuvrir(); }},
   {id:'act-creer-groupe', icon:'👥', label:'Créer un groupe inter-classes…',
    sub:'Paramètres › 📚 Groupes & matières › Groupes',
    kw:'créer nouveau groupe inter-classes devoirs faits DF atelier AP projet',
@@ -25512,6 +25517,8 @@ function renderParamsStockage(){
     bkBody.style.cssText='font-size:12px;color:var(--tx2)';
     bkBody.innerHTML='<button id="bk-load" class="bs" style="font-size:12px;padding:6px 14px">📂 Lister les backups</button>';
     bkSection.appendChild(bkBody);
+    // V11.6.50 — ouvrir, comparer à maintenant, réintroduire
+    { const bx=document.createElement('button'); bx.className='bs'; bx.id='bk-explorer'; bx.style.cssText='font-size:12px;padding:6px 14px;margin-top:8px'; bx.textContent='🕰️ Explorer et comparer…'; bx.onclick=()=>_svgOuvrir(); bkSection.appendChild(bx); }
 
     setTimeout(()=>{
       const btn=document.getElementById('bk-load');
@@ -38827,7 +38834,7 @@ const PLUS_TOUCHES={
   // Vérifs
   'contraintes':'C', 'alertes seuils':'L',
   // Données
-  'exporter plans':'X', 'importer plan':'U', 'imprimer / pdf':'I', 'synchroniser':'Y', 'pmi-delegues-decl':'Q', 'déclarer les délégués':'Q',
+  'exporter plans':'X', 'importer plan':'U', 'imprimer / pdf':'I', 'synchroniser':'Y', 'sauvegardes':'Z', 'pmi-delegues-decl':'Q', 'déclarer les délégués':'Q',
   // Plan courant
   'effacer statuts':'⌫', 'marquer changement':'M', 'nouveau layout':'N', 'modifier layout':'O', 'renommer layouts':'W', 'pmi-boardpos':'H', 'tableau haut/bas':'H'
 };
@@ -54218,9 +54225,34 @@ function showAboutModal(){
   // V11.3.72 — journal des nouveautés RÉSUMÉ par thème (demande du 26/09) : ce
   // que l'utilisateur voit ou fait, pas le récit des corrections — ce détail vit
   // dans le mémo de passation. Une rubrique = un thème, une ou deux phrases.
+  // V11.6.52 — décembre en clair, novembre replié (demande du 11/12), une rubrique par fonctionnalité
+  root.appendChild(_aboutRubriques([
+    ['📊 Évaluations', 'décembre 2026',
+     'Barème modifiable après la saisie, sur le total ou question par question, au prorata ou en gardant les points, avec retour possible ; une question mise à 0 point est neutralisée. Le niveau « Dépassé » n’est coché que par vous. Touche N : question non répondue. Import des grilles par texte plus souple.'],
+    ['📈 Analyser une évaluation', 'décembre 2026',
+     'Réussite par question et par classe en couleurs, compétences, notes de chaque copie, détail d’une question et groupe de remédiation en un clic.'],
+    ['🧾 Fiches retour', 'décembre 2026',
+     'Une fiche par élève : note, niveaux par compétence, points par question, commentaire proposé et modifiable. De 1 à 4 fiches par page A4.'],
+    ['🪑 Plan de classe', 'décembre 2026',
+     'Salle 3 de techno, îlots en L avec tables dessinées ; seule la tuile d’un élève qui a des statuts s’agrandit ; pastille EBEP sur la place. Sujets A / B un jour de contrôle. Plan d’évaluation enregistré dès sa création, plans temporaires des deux demi-groupes conservés.'],
+    ['📓 Suivi des cahiers', 'décembre 2026',
+     'Ramasser 5 prioritaires, une sélection ou toute la classe ; « Tout OK » par élève. Moyenne de cahier sur 5 avec « Bon ordre », exportable vers Pronote, hors moyenne des évaluations.'],
+    ['📋 Cahier de texte et séances', 'décembre 2026',
+     'L’évaluation faite apparaît dans le cahier de texte, dans le bon chapitre. « À reprendre » sans doublons, avec un bouton Ménage. Les séances non enregistrées ne réclament que les cours où vous avez saisi quelque chose.'],
+    ['🔎 Bilan de classe et séance précédente', 'décembre 2026',
+     'Ctrl+K puis le nom d’une classe : son bilan à onglets. Depuis l’accueil, la séance précédente se lit en chronologie, avec les évaluations prévues.'],
+    ['👤 Élèves et année', 'fin novembre 2026',
+     'Un élève qui change de classe garde son historique. Année en trimestres ou en semestres. Des données égarées se retrouvent ou se réintroduisent sans rien écraser. Voix enregistrées pour les annonces de fin de cours.'],
+    ['❓ Aide animée', 'décembre 2026',
+     '25 tutoriels en images, par profil, depuis Paramètres › Aide ou Ctrl+K.'],
+    ['🕰️ Explorer les sauvegardes', 'décembre 2026',
+     'Comparez une copie de sécurité Dropbox, ou un fichier de sauvegarde, à vos données actuelles, cours par cours. « Réintroduire » remet ce que vous cochez sans rien écraser (⋯ Plus › Sauvegardes, touche Z, ou Ctrl+K).'],
+    ['⬇ Export Excel des notes', 'décembre 2026',
+     'Sur la page d’une évaluation : un tableau .xlsx, une feuille par classe et une pour toutes les classes, avec les points de chaque question, le total, la note, une remarque par élève, la moyenne et la réussite de chaque question.']
+  ]));
   // V11.5.58 — novembre en clair, octobre replié (demande du 13/11)
   // V11.6.1 — novembre complété de la seconde quinzaine (demande du 25/11), une rubrique par fonctionnalité
-  root.appendChild(_aboutRubriques([
+  root.appendChild(_aboutRubriquesRepliees('🍁 Novembre 2026', [
     ['📊 Évaluations', 'novembre 2026',
      'Nouvelle page : carnet de notes, évaluations notées ou par critères, bibliothèque de grilles en galerie, reliées au référentiel. Saisie au clavier (Tableau, Colonnes, Un élève), questions et sous-questions, barème au dixième, commentaire par élève, « Non noté », évaluation adaptée. Réglages communs ou propres à une classe. Export Pronote (Abs, Disp, NN compris).'],
     ['🏆 Rattrapages et documents des absents', 'novembre 2026',
@@ -64954,6 +64986,64 @@ function _evlRendreCarnet(corps){
   [['#DC2626','< 25 %'],['#EA580C','< 50 %'],['#15803D','< 75 %'],['#1D4ED8','≥ 75 % du barème']].forEach(([c,t])=>{ const s=_evlEl('span','display:inline-flex;align-items:center;gap:5px'); s.appendChild(_evlEl('span','width:14px;height:14px;border-radius:4px;background:'+c)); s.appendChild(document.createTextNode(t)); lg.appendChild(s); });
   lg.appendChild(_evlEl('span','', 'Clic sur une colonne → la saisie ; sur une case → la grille de l’élève. Abs / Disp / NR ne comptent pas dans la moyenne.'));
 }
+/* ═══ V11.6.51 — Export Excel d'une évaluation : une feuille par classe (+ « Toutes classes »), points par question ═══
+   Colonnes : Élève | Q1 (/4) … | Total | Note | Remarque (ou une colonne par compétence sans questions).
+   Question non posée : case vide ; sans réponse : « NR » ; neutralisée : colonne gardée, hors total.
+   Abs / Disp / NR de l'élève : le code dans la colonne Note. Pied : moyenne et réussite (%) de chaque question. */
+function _evxNomFeuille(s, pris){ let n=String(s||'Feuille').replace(/[\[\]:*?\/\\]/g,'-').slice(0,31)||'Feuille', b=n, k=2; while(pris.indexOf(n)>=0){ n=b.slice(0,28)+' '+(k++); } pris.push(n); return n; }
+/** Tableaux de l'export d'une évaluation et de ses classes liées (même grille, même mode). Pure (lit S). */
+function _evxDonnees(ev){
+  const g0=_evlGrille(ev.grilleId), g=_evlGrilleEv(ev, g0), PQ=_evlParQuestion(ev, g), NEU=Array.isArray(ev.qNeut) ? ev.qNeut : [];
+  const Q=PQ ? (g.questions||[]).map((q,k)=>({id:q.id, nom:_evaNomQ(q,k), max:Number(q.max)||0, neu:NEU.indexOf(q.id)>=0})) : [];
+  const CR=(!PQ && ev.mode!=='note' && g) ? (g.criteres||[]) : [], nNiv=((g && g.niveaux)||EVL_NIV_DEFAUT).length-1;
+  const avecNote=ev.mode!=='crit', b=Number(ev.bareme)||20, r2=(x)=>Math.round(x*100)/100;
+  const maxT=r2(Q.filter(q=>!q.neu).reduce((a,q)=>a+q.max,0));
+  const tete=['Élève'].concat(Q.map(q=>q.nom+(q.neu ? ' (neutralisée)' : ' (/'+_evlFmt(q.max)+')')), CR.map(c=>String(c.l||'')+' (/'+nNiv+')'),
+    PQ ? ['Total (/'+_evlFmt(maxT)+')'] : [], avecNote ? ['Note (/'+_evlFmt(b)+')'] : [], ['Remarque']);
+  const lot=(ev.lot ? _evlListe().filter(e=>e.lot===ev.lot) : [ev]).slice().sort((a,c)=>String(a.cls).localeCompare(String(c.cls),'fr',{numeric:true}));
+  const exclues=[], classes=[];
+  lot.forEach(e=>{
+    if(e.grilleId!==ev.grilleId || e.mode!==ev.mode || _evlParQuestion(e, g)!==PQ){ exclues.push(e.cls); return; }
+    const C=_evlCible(e), rec=[];
+    C.eleves.forEach(u=>{ const r=((e.res||{})[u])||{}, R=_evlResultat(e, g0, u, e.parGroupe ? _evlGroupeDe(C, u) : ''), P=r.pts||{}, off=r.qOff||[];
+      const qv=Q.map(q=>{ if(R.code || (!q.neu && off.indexOf(q.id)>=0)) return null; const v=P[q.id]; return (v==null || v==='' || isNaN(Number(v))) ? null : Number(v); });
+      const cel=Q.map((q,k)=>(qv[k]!=null && r.nr && r.nr[q.id]) ? 'NR' : (qv[k]==null ? '' : qv[k]));
+      const cv=CR.map(c=>(!R.code && R.niv && R.niv[c.id]!=null) ? Number(R.niv[c.id]) : null);
+      const tot=(PQ && !R.code && R.pq && R.pq.saisies) ? R.pq.total : null, note=(avecNote && !R.code && R.note!=null) ? Number(R.note) : null;
+      const rem=[], nb=Number(r.bar);
+      if(nb>0 && nb!==b && avecNote) rem.push('barème adapté /'+_evlFmt(nb));
+      const np=Q.filter(q=>!q.neu && off.indexOf(q.id)>=0).map(q=>q.nom); if(np.length && !R.code) rem.push((np.length>1 ? 'non posées : ' : 'non posée : ')+np.join(', '));
+      if(R.nn) rem.push('non noté (NN)');
+      if(PQ && !R.code && R.pq && R.pq.saisies && !R.pq.complet) rem.push('saisie incomplète');
+      const com=_evlCom(e, u); if(com) rem.push('💬 '+com);
+      rec.push({cls:String(e.cls).toUpperCase(), nom:getFullName(u)||u, qv, cv, tot, note, nn:!!R.nn,
+        cel:[getFullName(u)||u].concat(cel, cv.map(x=>x==null ? '' : x), PQ ? [tot==null ? '' : tot] : [], avecNote ? [R.code || (note==null ? '' : note)] : [], [rem.join(' · ')])}); });
+    classes.push({cls:String(e.cls).toUpperCase(), rec}); });
+  const moy=(L)=>{ const N=L.filter(x=>x!=null); return N.length ? r2(N.reduce((a,x)=>a+x,0)/N.length) : ''; };
+  const pied=(R, n0)=>{ const vide=Array(n0).fill(''), L=[];
+    L.push(['Moyenne'].concat(vide.slice(1), Q.map((q,k)=>moy(R.map(x=>x.qv[k]))), CR.map((c,k)=>moy(R.map(x=>x.cv[k]))), PQ ? [moy(R.map(x=>x.tot))] : [], avecNote ? [moy(R.filter(x=>!x.nn).map(x=>x.note))] : [], ['']));
+    if(PQ) L.push(['Réussite (%)'].concat(vide.slice(1), Q.map((q,k)=>{ const N=R.map(x=>x.qv[k]).filter(x=>x!=null); return (N.length && q.max) ? Math.round(100*N.reduce((a,x)=>a+x,0)/(N.length*q.max)) : ''; }), CR.map(()=>''), [''], avecNote ? [''] : [], ['']));
+    return L; };
+  const larg=(n0)=>Array(n0-1).fill(6).concat([28], Q.map(()=>11), CR.map(()=>16), PQ ? [11] : [], avecNote ? [11] : [], [44]);
+  const titre=String(ev.titre||'Évaluation'), pris=[], feuilles=[];
+  if(classes.length>1){ const R=[].concat(...classes.map(k=>k.rec));
+    feuilles.push({nom:_evxNomFeuille('Toutes classes', pris), lignes:[[titre+' · '+classes.map(k=>k.cls).join(', ')+' · '+(ev.date||'')], [], ['Classe'].concat(tete)].concat(R.map(x=>[x.cls].concat(x.cel)), [[]], pied(R, 2)), larg:larg(2)}); }
+  classes.forEach(k=>feuilles.push({nom:_evxNomFeuille(k.cls, pris), lignes:[[titre+' · '+k.cls+' · '+(ev.date||'')], [], tete].concat(k.rec.map(x=>x.cel), [[]], pied(k.rec, 1)), larg:larg(1)}));
+  const nom='notes-'+titre.replace(/[\\\/:*?"<>|]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)+'-'+(ev.date||'')+'.xlsx';
+  return {nom, feuilles, exclues};
+}
+/** Bouton ⬇ Excel : écrit le classeur (SheetJS) et l'enregistre comme les autres exports. */
+function _evxExporter(evId){
+  const ev=_evlListe().find(e=>e.id===evId); if(!ev) return;
+  const D=_evxDonnees(ev), mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  _pixLoadXlsxLib().then(X=>{
+    const wb=X.utils.book_new();
+    D.feuilles.forEach(F=>{ const ws=X.utils.aoa_to_sheet(F.lignes); ws['!cols']=F.larg.map(w=>({wch:w})); X.utils.book_append_sheet(wb, ws, F.nom); });
+    const blob=new Blob([X.write(wb, {bookType:'xlsx', type:'array'})], {type:mime});
+    const fin=()=>{ try{ showDropToast('Notes exportées : '+D.nom+(D.exclues.length ? ' (sans '+D.exclues.join(', ')+' : autre grille ou autre mode)' : '')); }catch(e){} };
+    try{ Promise.resolve(saveBlobFile(blob, D.nom, mime)).then(fin, ()=>{}); }catch(e){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=D.nom; a.click(); fin(); }
+  }).catch(()=>alert('Bibliothèque Excel indisponible (connexion internet nécessaire au premier chargement).'));
+}
 function _evlExporterCsv(cls, E){
   const eleves=((S.cl[cls]||{}).students||[]).slice().sort((a,b)=>String(getSortKey(a)).localeCompare(String(getSortKey(b)),'fr'));
   const L=[['Élève'].concat(E.map(e=>e.titre+' ('+e.date+')'))];
@@ -65180,6 +65270,7 @@ function _evlRendreEvals(corps){
   act.appendChild(_evlEl('span','flex:1'));
   { const b=_evlBtn('📈 Analyser','border:2px solid #257DE0;color:#1D4ED8', ()=>_evaOuvrir(ev.id), 'Questions, compétences et notes, classe par classe (toutes les classes de l’évaluation)'); b.id='evl-analyser'; act.appendChild(b); }   // V11.6.45
   if(ev.mode!=='crit') act.appendChild(_evlBtn('⬇ Pronote','', ()=>openExportPronote(ev.cls, ev.id), 'Fichier d’import des notes pour Pronote'));   // V11.5.33
+  { const xb=_evlBtn('⬇ Excel','', ()=>_evxExporter(ev.id), 'Tableau des notes (xlsx) : une feuille par classe, points question par question'); xb.id='evl-export-xlsx'; act.appendChild(xb); }   // V11.6.51
   act.appendChild(_evlBtn('🗑',BTN_SUPPR, ()=>{ if(!confirm('Supprimer « '+ev.titre+' » ('+String(ev.cls).toUpperCase()+') et ses résultats ?')) return; const L=_evlListe(); L.splice(L.indexOf(ev),1); _evl.evId=''; _evlSauver(); _evlRendre(); }, 'Supprimer l’évaluation'));
 }
 /** Touche → action de saisie (pure). col = index de colonne (critères puis « note »), nCrit, nNiv.
@@ -78314,6 +78405,304 @@ function _repOuvrir(p, nom){
     try{ _seaBoutonMaj(); }catch(e){}
     try{ showDropToast('✓ '+k+' élément'+(k>1?'s':'')+' réintroduit'+(k>1?'s':'')+' — pensez à synchroniser'); }catch(e){}
   }, false, true);
+  const mok=document.getElementById('mok'); if(mok) mok.textContent='Réintroduire';
+}
+
+/* ══ V11.6.50 — EXPLORER LES SAUVEGARDES (lot 1 : comparer à maintenant, réintroduire) ══
+   Ouvre une copie de sécurité (Dropbox › /backups/AAAA-MM/ ou un fichier .json) et la
+   compare à l'état actuel, cours par cours : ⚠ perdu depuis, ≠ différent, + nouveau depuis.
+   Données suivies : séance enregistrée, contenu, TAF, commentaire, statuts, observations,
+   participations, avertissements. Les lignes cochées passent par le moteur du fichier de
+   réparation (_repAppliquer, v11.6.9) : une donnée perdue COMPLÈTE sans rien écraser ; une
+   différence cochée REMPLACE la valeur actuelle (op remplacer). Avant d'écrire : copie de
+   l'état actuel (Dropbox « avant-reintroduction », sinon export téléchargé). */
+const _SVG_RE_SLOT=/^(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})$/;
+const _SVG_CATS=['seance','contenu','taf','commentaire','statutsCours','obsCours','participations','avtNiveaux'];
+const _SVG_LIB={seance:'Séance', contenu:'Contenu', taf:'TAF', commentaire:'Commentaire', statutsCours:'Statut', obsCours:'Observation', participations:'Participation', avtNiveaux:'Avertissement'};
+/** Texte comparable (lignes nettoyées, vides retirées). Pure. */
+function _svgTexte(v){ return String(v==null ? '' : v).replace(/\r/g,'').split('\n').map(x=>x.trim()).filter(Boolean).join('\n'); }
+/** Accepte un export (S brut), {data:S} ou une chaîne JSON ; null si ce n'est pas une sauvegarde. Pure. */
+function _svgLireEtat(j){
+  try{ if(typeof j==='string') j=JSON.parse(j); if(j && j.data && typeof j.data==='object' && !j.cl) j=j.data; if(typeof j==='string') j=JSON.parse(j); }catch(e){ return null; }
+  return (j && typeof j==='object' && !Array.isArray(j) && (j.cl || j.seances || j.studentData)) ? j : null;
+}
+/** Cours d'un état : {'slot|seau': {slot, bucket, E:{clé:{cat, uid, cmp, op}}}}. Pure. */
+function _svgCours(st){
+  const C={}; st=st||{};
+  const cp=(v)=>JSON.parse(JSON.stringify(v));
+  const cours=(slot, bucket)=>{ if(!_SVG_RE_SLOT.test(slot) || !bucket) return null; const id=slot+'|'+bucket; return C[id]=C[id]||{slot, bucket, E:{}}; };
+  ['statutsCours','obsCours','participations','avtNiveaux'].forEach(store=>{
+    const M=st[store]; if(!M || typeof M!=='object') return;
+    Object.keys(M).forEach(k=>{
+      const i=k.indexOf('|'); if(i<0) return; const c=cours(k.slice(0,i), k.slice(i+1)); if(!c) return;
+      const m=M[k]; if(!m || typeof m!=='object') return;
+      Object.keys(m).forEach(u=>{
+        let v=m[u], cmp;
+        if(store==='statutsCours'){ const L=(Array.isArray(v) ? v : [v]).filter(Boolean); if(!L.length) return; v=L; cmp=L.slice().sort().join(', '); }
+        else if(store==='obsCours'){ cmp=_svgTexte(v); if(!cmp) return; }
+        else { if(!(+v>0)) return; v=+v; cmp=String(v); }
+        c.E[store+':'+u]={cat:store, uid:u, cmp, op:{type:'viv', store, key:k, uid:u, val:cp(v)}};
+      });
+    });
+  });
+  const SE=st.seances||{};
+  Object.keys(SE).forEach(b=>{ (Array.isArray(SE[b]) ? SE[b] : []).forEach(se=>{
+    if(!se || !se.slotKey) return; const c=cours(se.slotKey, b); if(!c) return;
+    const champ=(ch, val)=>({type:'champ', bucket:b, slotKey:se.slotKey, champ:ch, val});
+    const l1=_svgTexte(se.contenu).split('\n')[0]; c.E.seance={cat:'seance', uid:'', cmp:'enregistrée', vue:'enregistrée'+(l1 ? ' — '+(l1.length>80 ? l1.slice(0,80)+'…' : l1) : ''), op:{type:'seance', bucket:b, slotKey:se.slotKey, seance:cp(se)}};
+    const t=_svgTexte(se.contenu); if(t) c.E.contenu={cat:'contenu', uid:'', cmp:t, op:champ('contenu', String(se.contenu))};
+    const tafs=Array.isArray(se.tafs) ? se.tafs : [];
+    const taf=_svgTexte(tafs.length ? tafs.join('\n') : se.taf); if(taf) c.E.taf={cat:'taf', uid:'', cmp:taf, op:champ('taf', {tafs:cp(tafs), taf:String(se.taf||'')})};
+    const cm=_svgTexte(se.commentaire); if(cm) c.E.commentaire={cat:'commentaire', uid:'', cmp:cm, op:champ('commentaire', String(se.commentaire))};
+  }); });
+  return C;
+}
+/** Écarts sauvegarde → maintenant : [{id, slot, bucket, k, cat, uid, t:'perdu'|'diff'|'nouveau', a, b, op}].
+ *  Séance entière perdue (ou nouvelle) : son contenu, son TAF et son commentaire n'ont pas de ligne
+ *  à part (la séance les porte). op : perdu → complète ; diff → remplacer ; nouveau → aucun. Pure. */
+function _svgComparer(ancien, actuel){
+  const A=_svgCours(ancien), B=_svgCours(actuel), L=[];
+  const portes=['contenu','taf','commentaire'];
+  new Set(Object.keys(A).concat(Object.keys(B))).forEach(id=>{
+    const a=A[id], b=B[id], ref=a||b, EA=a ? a.E : {}, EB=b ? b.E : {};
+    const seP=!!EA.seance && !EB.seance, seN=!EA.seance && !!EB.seance;
+    new Set(Object.keys(EA).concat(Object.keys(EB))).forEach(k=>{
+      const x=EA[k], y=EB[k]; let t;
+      if(x && !y){ if(seP && portes.indexOf(k)>=0) return; t='perdu'; }
+      else if(!x && y){ if(seN && portes.indexOf(k)>=0) return; t='nouveau'; }
+      else if(x.cmp!==y.cmp) t='diff';
+      else return;
+      const e=x||y;
+      L.push({id, slot:ref.slot, bucket:ref.bucket, k, cat:e.cat, uid:e.uid||'', t, a:x ? (x.vue||x.cmp) : null, b:y ? (y.vue||y.cmp) : null,
+        op:x ? Object.assign({}, x.op, t==='diff' ? {remplacer:true} : {}) : null});
+    });
+  });
+  return L.sort((p,q)=>q.slot.localeCompare(p.slot) || p.bucket.localeCompare(q.bucket) || _SVG_CATS.indexOf(p.cat)-_SVG_CATS.indexOf(q.cat) || p.uid.localeCompare(q.uid));
+}
+/** Nom d'un fichier de /backups → {quand (ms), lib}. Pure. */
+function _svgInfoFichier(nom){
+  const m=/(\d{4})(\d{2})(\d{2})(?:-(\d{2})(\d{2}))?-?(.*?)(\.json)?$/i.exec(String(nom||''));
+  if(!m) return {quand:0, lib:String(nom||'')};
+  const suf=m[6]||'';
+  const LIB={'copie-cloud-avant-envoi':'cloud avant envoi', 'copie-appareil-avant-import':'appareil avant import', 'pre-sync':'avant synchro', 'avant-reintroduction':'avant réintroduction', 'snapshot':'instantané'};
+  return {quand:new Date(+m[1], +m[2]-1, +m[3], +(m[4]||12), +(m[5]||0)).getTime(), lib:LIB[suf] || suf.replace(/-/g,' ') || (/^planclasse-backup/i.test(String(nom)) ? 'export' : 'sauvegarde')};
+}
+/** Libellé d'un seau (classe, demi-groupe, groupe) d'après l'état actuel puis la sauvegarde. Pure hors S. */
+function _svgPortee(bucket, anc){
+  const b=String(bucket||''), gid=b.indexOf('grp:')===0 ? b.slice(4) : (b.split('|')[1]||'');
+  if(gid){ const g=((S && S.groupes)||{})[gid] || ((anc && anc.groupes)||{})[gid]; return g && g.label ? g.label : gid; }
+  return b.toUpperCase();
+}
+function _svgNom(u, anc){ const s=((S && S.studentData)||{})[u] || ((anc && anc.studentData)||{})[u]; if(!s) return u; return ((s.noms||[]).join(' ').toUpperCase()+' '+(s.prenoms||[]).join(' ')).trim(); }
+function _svgValeur(l, v, anc){
+  if(v==null) return null;
+  if(l.cat==='statutsCours') v=v.split(', ').map(k=>{ try{ return statutLabel(k); }catch(e){ return k; } }).join(', ');
+  else if(l.cat==='avtNiveaux') v='niveau '+v;
+  else if(l.cat==='participations') v='×'+v;
+  return l.uid ? _svgNom(l.uid, anc)+' : '+v : v;
+}
+function _svgEl(tag, css, txt){ const e=document.createElement(tag); if(css) e.style.cssText=css; if(txt!=null) e.textContent=txt; return e; }
+
+let _svgEtat=null;   // {liste, choix:{nom, quand, lib, S}, lignes, coches:Set, voir:{perdu,diff,nouveau}, cls, per, cat, limite}
+/** Ouvre la fenêtre (z-index 450 : au-dessus de Paramètres, sous les confirmations #mbg). */
+function _svgOuvrir(){
+  try{ closePlusMenu(); }catch(e){}
+  let ov=document.getElementById('svg-ov'); if(ov) ov.remove();
+  _svgEtat={liste:null, choix:null, lignes:[], coches:new Set(), voir:{perdu:true, diff:true, nouveau:false}, cls:'', per:'tout', cat:'', limite:60};
+  ov=_svgEl('div','position:fixed;inset:0;z-index:450;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:12px');
+  ov.id='svg-ov';
+  ov.onclick=(e)=>{ if(e.target===ov) _svgFermer(); };   // C2 : fenêtre de consultation
+  const win=_svgEl('div','background:var(--sur);color:var(--tx);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.3);width:min(1100px,100%);height:min(720px,100%);display:flex;flex-direction:column;overflow:hidden');
+  const hd=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--brd)');
+  hd.appendChild(_svgEl('div','font-size:15px;font-weight:700;flex:1','🕰️ Explorer les sauvegardes'));
+  const x=_svgEl('button','border:0;background:none;font-size:18px;color:var(--tx2);cursor:pointer','✕'); x.title='Fermer'; x.onclick=_svgFermer; hd.appendChild(x);
+  const bd=_svgEl('div','flex:1;display:grid;grid-template-columns:minmax(200px,270px) 1fr;min-height:0');
+  const lst=_svgEl('div','border-right:1px solid var(--brd);overflow:auto;background:var(--sur2);min-height:0'); lst.id='svg-liste';
+  const main=_svgEl('div','display:flex;flex-direction:column;min-width:0;min-height:0'); main.id='svg-main';
+  bd.appendChild(lst); bd.appendChild(main); win.appendChild(hd); win.appendChild(bd); ov.appendChild(win);
+  document.body.appendChild(ov);
+  ov._esc=(e)=>{ if(e.key==='Escape' && !document.querySelector('#mbg.open')) _svgFermer(); };
+  document.addEventListener('keydown', ov._esc);
+  _svgRendreListe(); _svgRendreMain();
+  _svgChargerDropbox();
+}
+function _svgFermer(){ const ov=document.getElementById('svg-ov'); if(!ov) return; if(ov._esc) document.removeEventListener('keydown', ov._esc); ov.remove(); _svgEtat=null; }
+async function _svgChargerDropbox(){
+  const E=_svgEtat; if(!E) return;
+  if(!(window.PCDropbox && window.PCDropbox.isConnected && window.PCDropbox.isConnected())){ E.liste={off:true}; _svgRendreListe(); return; }
+  E.liste={charge:true}; _svgRendreListe();
+  try{
+    const ent=await window.PCDropbox._listFolder('/backups', true);
+    const F=(ent||[]).filter(e=>e && e['.tag']==='file' && /\.json$/i.test(e.name||'')).map(e=>Object.assign({path:e.path_display||e.path_lower, nom:e.name, taille:e.size||0}, _svgInfoFichier(e.name)));
+    F.sort((a,b)=>b.quand-a.quand || String(b.nom).localeCompare(String(a.nom)));
+    if(_svgEtat===E){ E.liste={F}; _svgRendreListe(); }
+  }catch(e){ if(_svgEtat===E){ E.liste={err:String(e && e.message || e)}; _svgRendreListe(); } }
+}
+function _svgRendreListe(){
+  const E=_svgEtat, lst=document.getElementById('svg-liste'); if(!E || !lst) return;
+  lst.textContent='';
+  const src=_svgEl('div','display:flex;gap:6px;padding:8px');
+  const bD=_svgEl('button','flex:1;font-size:11px;padding:5px;border:1px solid var(--brd);border-radius:6px;background:var(--sur);color:var(--tx);cursor:pointer','☁️ Actualiser'); bD.className='bs';
+  bD.onclick=_svgChargerDropbox; bD.title='Relire la liste des sauvegardes Dropbox';
+  const bF=_svgEl('button','flex:1;font-size:11px;padding:5px;border:1px solid var(--brd);border-radius:6px;background:var(--sur);color:var(--tx);cursor:pointer','📂 Ouvrir un fichier…'); bF.className='bs';
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json'; inp.style.display='none';
+  bF.onclick=()=>inp.click();
+  inp.onchange=()=>{ const f=inp.files && inp.files[0]; inp.value=''; if(!f) return; const r=new FileReader();
+    r.onload=()=>_svgChoisir({nom:f.name, quand:f.lastModified||0, lib:'fichier', texte:r.result}); r.readAsText(f); };
+  src.appendChild(bD); src.appendChild(bF); src.appendChild(inp); lst.appendChild(src);
+  const msg=(t)=>lst.appendChild(_svgEl('div','font-size:11px;color:var(--tx2);padding:6px 12px;line-height:1.45',t));
+  const L=E.liste||{};
+  if(L.off){ msg('Dropbox n’est pas connecté : ouvrez un fichier de sauvegarde (export 💾 ou copie de /backups).'); return; }
+  if(L.charge){ msg('⏳ Lecture de la liste…'); return; }
+  if(L.err){ msg('Liste Dropbox impossible : '+L.err); return; }
+  const F=L.F||[];
+  if(!F.length){ msg('Aucune sauvegarde dans /Apps/PlanClasse/backups/.'); return; }
+  let mois='';
+  F.forEach(f=>{
+    const d=f.quand ? new Date(f.quand) : null;
+    const m=d ? d.toLocaleDateString('fr-FR',{month:'long', year:'numeric'}) : 'Sans date';
+    if(m!==mois){ mois=m; lst.appendChild(_svgEl('div','font-size:10.5px;font-weight:700;color:var(--tx2);padding:8px 12px 3px;text-transform:uppercase',m)); }
+    const on=E.choix && E.choix.path===f.path;
+    const it=_svgEl('div','padding:6px 12px;cursor:pointer;border-left:3px solid '+(on ? 'var(--acc)' : 'transparent')+(on ? ';background:rgba(37,99,235,.14)' : ''));
+    it.className='svg-bk';
+    const l1=_svgEl('div','font-size:12px;font-weight:600', d ? d.toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+d.toLocaleTimeString('fr-FR',{hour:'2-digit', minute:'2-digit'}) : f.nom);
+    const l2=_svgEl('div','font-size:11px;color:var(--tx2)', f.lib+' · '+(f.taille>1048576 ? (f.taille/1048576).toFixed(1).replace('.',',')+' Mo' : Math.round(f.taille/1024)+' Ko'));
+    it.appendChild(l1); it.appendChild(l2);
+    it.onclick=async()=>{
+      if(!_svgEtat) return; _svgEtat.choix={path:f.path, nom:f.nom, quand:f.quand, lib:f.lib, charge:true}; _svgRendreListe(); _svgRendreMain();
+      try{ const txt=await window.PCDropbox._download(f.path); if(_svgEtat && _svgEtat.choix && _svgEtat.choix.path===f.path) _svgChoisir({path:f.path, nom:f.nom, quand:f.quand, lib:f.lib, texte:txt}); }
+      catch(e){ if(_svgEtat){ _svgEtat.choix={path:f.path, nom:f.nom, err:String(e && e.message || e)}; _svgRendreMain(); } }
+    };
+    lst.appendChild(it);
+  });
+}
+/** Sauvegarde choisie : lecture, comparaison, perdus cochés d'office. */
+function _svgChoisir(c){
+  const E=_svgEtat; if(!E) return;
+  const st=_svgLireEtat(c.texte);
+  if(!st){ E.choix={path:c.path, nom:c.nom, err:'Ce fichier ne ressemble pas à une sauvegarde PlanClasse.'}; _svgRendreListe(); _svgRendreMain(); return; }
+  E.choix={path:c.path, nom:c.nom, quand:(c.path ? c.quand : (st.syncMeta && st.syncMeta.updatedAt) || c.quand), lib:c.lib, S:st};
+  E.lignes=_svgComparer(st, S);
+  E.coches=new Set(E.lignes.map((l,i)=>l.t==='perdu' ? i : -1).filter(i=>i>=0));
+  E.limite=60;
+  _svgRendreListe(); _svgRendreMain();
+}
+/** Lignes visibles après filtres (type d'écart, classe, période, donnée). Pure hors E. */
+function _svgFiltrer(E, aujourdhui){
+  const lim=E.per==='7' ? 7 : E.per==='30' ? 30 : 0;
+  let d0=''; if(lim){ const d=new Date(aujourdhui||Date.now()); d.setDate(d.getDate()-lim); d0=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  const G={seances:['seance','contenu','taf','commentaire']};
+  return E.lignes.map((l,i)=>({l,i})).filter(({l})=>E.voir[l.t]
+    && (!E.cls || l.bucket.split('|')[0].replace(/^grp:.*/,'groupes')===E.cls)
+    && (!d0 || l.slot.slice(0,10)>=d0)
+    && (!E.cat || (G[E.cat] ? G[E.cat].indexOf(l.cat)>=0 : l.cat===E.cat)));
+}
+function _svgRendreMain(){
+  const E=_svgEtat, main=document.getElementById('svg-main'); if(!E || !main) return;
+  main.textContent='';
+  const vide=(t)=>main.appendChild(_svgEl('div','margin:auto;color:var(--tx2);font-size:13px;padding:24px;text-align:center;line-height:1.5',t));
+  const C=E.choix;
+  if(!C){ vide('Choisissez une sauvegarde à gauche : elle sera comparée à vos données actuelles.'); return; }
+  if(C.charge){ vide('⏳ Téléchargement de la sauvegarde…'); return; }
+  if(C.err){ vide('⚠ '+C.err); return; }
+  const n={perdu:0, diff:0, nouveau:0}; E.lignes.forEach(l=>n[l.t]++);
+  const bar=_svgEl('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--brd)');
+  [['perdu','⚠ Perdu depuis','rgba(220,38,38,.14)','#B91C1C'],['diff','≠ Différent','rgba(234,88,12,.14)','#C2410C'],['nouveau','+ Nouveau depuis','transparent','var(--tx2)']].forEach(([t,lib,bg,co])=>{
+    const ch=_svgEl('button','font-size:12px;padding:4px 10px;border-radius:14px;cursor:pointer;border:1px solid '+(E.voir[t] ? co : 'var(--brd)')+';background:'+(E.voir[t] ? bg : 'var(--sur)')+';color:'+co+';font-weight:'+(t==='perdu' ? 700 : 500)+';opacity:'+(E.voir[t] ? 1 : .6),
+      lib+' : '+n[t]+(E.voir[t] ? '' : ' (masqué)'));
+    ch.className='svg-chip'; ch.dataset.t=t; ch.title='Afficher / masquer'; ch.onclick=()=>{ E.voir[t]=!E.voir[t]; E.limite=60; _svgRendreMain(); }; bar.appendChild(ch); });
+  bar.appendChild(_svgEl('span','flex:1'));
+  const sel=(opts, val, set)=>{ const s=document.createElement('select'); s.style.cssText='font-size:12px;padding:3px 6px;border:1px solid var(--brd);border-radius:6px;background:var(--sur);color:var(--tx)';
+    opts.forEach(([v,l])=>{ const o=document.createElement('option'); o.value=v; o.textContent=l; if(v===val) o.selected=true; s.appendChild(o); }); s.onchange=()=>{ set(s.value); E.limite=60; _svgRendreMain(); }; bar.appendChild(s); return s; };
+  const classes=[...new Set(E.lignes.map(l=>l.bucket.split('|')[0].replace(/^grp:.*/,'groupes')))].sort();
+  sel([['','Toutes les classes']].concat(classes.map(c=>[c, c==='groupes' ? 'Groupes inter-classes' : c.toUpperCase()])), E.cls, v=>{ E.cls=v; });
+  sel([['tout','Toutes les dates'],['7','7 derniers jours'],['30','30 derniers jours']], E.per, v=>{ E.per=v; });
+  sel([['','Toutes les données'],['seances','Séances et contenus'],['statutsCours','Statuts'],['obsCours','Observations'],['participations','Participations'],['avtNiveaux','Avertissements']], E.cat, v=>{ E.cat=v; });
+  main.appendChild(bar);
+  const dC=C.quand ? new Date(C.quand).toLocaleString('fr-FR',{day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : C.nom;
+  const colh=_svgEl('div','display:grid;grid-template-columns:22px 96px 1fr 1fr;gap:8px;padding:4px 22px;font-size:10px;color:var(--tx2);text-transform:uppercase');
+  ['','Donnée','Sauvegarde du '+dC,'Maintenant'].forEach(t=>colh.appendChild(_svgEl('span','',t)));
+  main.appendChild(colh);
+  const res=_svgEl('div','flex:1;overflow:auto;padding:4px 12px;min-height:0'); res.id='svg-res';
+  const V=_svgFiltrer(E);
+  if(!V.length) res.appendChild(_svgEl('div','color:var(--tx2);font-size:13px;padding:24px;text-align:center', E.lignes.length ? 'Rien à afficher avec ces filtres.' : '✓ Aucune différence : tout ce que contient cette sauvegarde est encore là.'));
+  const parCours=[]; const idx={};
+  V.forEach(x=>{ if(!(x.l.id in idx)){ idx[x.l.id]=parCours.length; parCours.push({l0:x.l, X:[]}); } parCours[idx[x.l.id]].X.push(x); });
+  parCours.slice(0, E.limite).forEach(g=>{
+    const box=_svgEl('div','border:1px solid var(--brd);border-radius:8px;margin:8px 0'); box.className='svg-cours';
+    const d=new Date(g.l0.slot.slice(0,10)+'T12:00:00');
+    const h=_svgEl('label','display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--sur2);border-bottom:1px solid var(--brd);font-weight:600;font-size:12px;cursor:pointer');
+    const act=g.X.filter(x=>x.l.op);
+    const cbG=document.createElement('input'); cbG.type='checkbox'; cbG.disabled=!act.length;
+    cbG.checked=act.length>0 && act.every(x=>E.coches.has(x.i));
+    cbG.onchange=()=>{ act.forEach(x=>{ if(cbG.checked) E.coches.add(x.i); else E.coches.delete(x.i); }); _svgRendreMain(); };
+    h.appendChild(cbG);
+    h.appendChild(_svgEl('span','', d.toLocaleDateString('fr-FR',{weekday:'short', day:'2-digit', month:'2-digit'})+' · '+g.l0.slot.slice(11).replace(':','h')+' · '+_svgPortee(g.l0.bucket, C.S)));
+    h.appendChild(_svgEl('span','font-weight:400;color:var(--tx2)','· '+g.X.length+' élément'+(g.X.length>1 ? 's' : '')));
+    box.appendChild(h);
+    g.X.forEach(({l,i})=>{
+      const ln=_svgEl('label','display:grid;grid-template-columns:22px 96px 1fr 1fr;gap:8px;align-items:start;padding:5px 10px;border-top:1px solid var(--brd);font-size:12px;cursor:'+(l.op ? 'pointer' : 'default'));
+      ln.className='svg-ln svg-'+l.t;
+      const cb=document.createElement('input'); cb.type='checkbox';
+      if(l.op){ cb.checked=E.coches.has(i); cb.onchange=()=>{ if(cb.checked) E.coches.add(i); else E.coches.delete(i); _svgRendreMain(); }; } else { cb.disabled=true; cb.style.visibility='hidden'; }
+      ln.appendChild(cb);
+      ln.appendChild(_svgEl('span','font-size:11px;color:var(--tx2)', _SVG_LIB[l.cat]||l.cat));
+      const cell=(v, bg)=>{ const s=_svgEl('span','padding:2px 6px;border-radius:5px;white-space:pre-wrap;word-break:break-word;'+(v==null ? 'color:var(--tx2);font-style:italic' : 'background:'+bg), v==null ? 'absent' : v); return s; };
+      const va=_svgValeur(l, l.a, C.S), vb=_svgValeur(l, l.b, C.S);
+      ln.appendChild(cell(va, l.t==='perdu' ? 'rgba(220,38,38,.14)' : l.t==='diff' ? 'rgba(234,88,12,.14)' : 'transparent'));
+      ln.appendChild(cell(vb, l.t==='nouveau' ? 'rgba(22,163,74,.12)' : 'var(--sur2)'));
+      box.appendChild(ln);
+    });
+    res.appendChild(box);
+  });
+  if(parCours.length>E.limite){ const plus=_svgEl('button','margin:8px auto;display:block;font-size:12px;padding:6px 14px','Afficher '+Math.min(60, parCours.length-E.limite)+' cours de plus (sur '+(parCours.length-E.limite)+')'); plus.className='bs'; plus.onclick=()=>{ E.limite+=60; _svgRendreMain(); }; res.appendChild(plus); }
+  main.appendChild(res);
+  const ft=_svgEl('div','display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--brd);flex-wrap:wrap');
+  ft.appendChild(_svgEl('small','flex:1;color:var(--tx2);font-size:11.5px;min-width:200px','Une copie de l’état actuel est faite avant. Une donnée perdue complète sans rien écraser ; une ligne ≠ cochée remplace la valeur actuelle.'));
+  const cop=_svgEl('button','font-size:12px;padding:7px 12px','📋 Copier le rapport'); cop.className='bs'; cop.onclick=()=>_svgCopier(cop); ft.appendChild(cop);
+  const nb=E.coches.size;
+  const ok=_svgEl('button','font-size:13px;padding:8px 16px;border:0;border-radius:8px;font-weight:600;color:#fff;background:#16A34A;cursor:pointer;opacity:'+(nb ? 1 : .45),'↩ Réintroduire ('+nb+')');
+  ok.id='svg-ok'; ok.disabled=!nb; ok.onclick=_svgReintroduire; ft.appendChild(ok);
+  main.appendChild(ft);
+}
+function _svgCopier(btn){
+  const E=_svgEtat; if(!E || !E.choix) return;
+  const LIBT={perdu:'PERDU DEPUIS', diff:'DIFFÉRENT', nouveau:'NOUVEAU DEPUIS'};
+  const T=['Comparaison PlanClasse — sauvegarde '+(E.choix.nom||'')+' / maintenant', ''];
+  _svgFiltrer(E).forEach(({l})=>{ T.push('['+LIBT[l.t]+'] '+l.slot.replace('_',' ')+' · '+_svgPortee(l.bucket, E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat));
+    const a=_svgValeur(l, l.a, E.choix.S), b=_svgValeur(l, l.b, E.choix.S);
+    if(a!=null) T.push('   sauvegarde : '+a.replace(/\n/g,' ⏎ ')); if(b!=null) T.push('   maintenant : '+b.replace(/\n/g,' ⏎ ')); });
+  const txt=T.join('\n');
+  try{ navigator.clipboard.writeText(txt).then(()=>{ btn.textContent='✓ Copié'; setTimeout(()=>{ btn.textContent='📋 Copier le rapport'; }, 2000); }); }catch(e){}
+}
+/** Opérations des lignes cochées (format du fichier de réparation). Pure hors E. */
+function _svgOps(E){
+  return [...E.coches].sort((a,b)=>a-b).map(i=>E.lignes[i]).filter(l=>l && l.op).map(l=>Object.assign({lib:l.slot.replace('_',' ')+' · '+_svgPortee(l.bucket, E.choix && E.choix.S)+' · '+(_SVG_LIB[l.cat]||l.cat)+(l.uid ? ' · '+_svgNom(l.uid, E.choix && E.choix.S) : '')}, JSON.parse(JSON.stringify(l.op))));
+}
+function _svgReintroduire(){
+  const E=_svgEtat; if(!E || !E.choix || !E.choix.S) return;
+  const ops=_svgOps(E); if(!ops.length) return;
+  const essai=_repAppliquer(JSON.parse(JSON.stringify(S)), ops);
+  const n=essai.filter(x=>_REP_OK.indexOf(x.r)>=0).length;
+  const nR=ops.filter(o=>o.remplacer).length;
+  const corps='<div style="text-align:left;font-size:13px;line-height:1.5">'
+    +(n ? '<b>'+n+'</b> élément'+(n>1 ? 's' : '')+' seront réintroduits'+(nR ? ', dont <b>'+nR+'</b> qui remplacent la valeur actuelle' : '')+'.' : 'Rien à réintroduire : tout est déjà là.')
+    +'<br>Avant, une copie de vos données actuelles est '+(window.PCDropbox && window.PCDropbox.isConnected && window.PCDropbox.isConnected() ? 'déposée dans Dropbox (/backups).' : 'téléchargée (export 💾).')+'</div>';
+  if(!n){ showModal('Réintroduire', corps, null, true, true); return; }
+  showModal('Réintroduire '+n+' élément'+(n>1 ? 's' : '')+' ?', corps, async()=>{
+    try{
+      if(window.PCDropbox && window.PCDropbox.isConnected && window.PCDropbox.isConnected()) await window.PCDropbox.pushBackup('avant-reintroduction');
+      else await exportData();
+    }catch(e){ setTimeout(()=>showModal('Rien n’a été réintroduit', 'La copie de sécurité a échoué : '+(e && e.message || e)+'\nVos données n’ont pas changé.', null, true), 0); return; }
+    const R=_repAppliquer(S, ops);
+    const k=R.filter(x=>_REP_OK.indexOf(x.r)>=0).length;
+    saveS();
+    try{ renderMenu(); }catch(e){}
+    try{ _seaBoutonMaj(); }catch(e){}
+    try{ showDropToast(k+' élément'+(k>1 ? 's' : '')+' réintroduit'+(k>1 ? 's' : '')+' — pensez à synchroniser'); }catch(e){}
+    if(_svgEtat===E && E.choix && E.choix.S){ E.lignes=_svgComparer(E.choix.S, S); E.coches=new Set(E.lignes.map((l,i)=>l.t==='perdu' ? i : -1).filter(i=>i>=0)); _svgRendreMain(); }
+  }, false, true);
+  try{ _modalEnjeu(); }catch(e){}
   const mok=document.getElementById('mok'); if(mok) mok.textContent='Réintroduire';
 }
 
