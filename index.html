@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.57';
+const APP_VERSION = 'v11.6.58';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -65767,7 +65767,7 @@ function _evlBasculerNiv(r, cid, k, v, base){
 }
 /** V11.5.105 — Flèches ↑ ↓ dans la grille des points : la case de la ligne voisine la plus proche en largeur (DOM). */
 function _evlCaseVerticale(inp, bas){
-  const L=[...document.querySelectorAll('#evl-pts input')], a=inp.getBoundingClientRect(), ax=a.left+a.width/2; let best=null, cle=null;
+  const L=[...document.querySelectorAll('#evl-pts input[data-q]')], a=inp.getBoundingClientRect(), ax=a.left+a.width/2; let best=null, cle=null;
   L.forEach(x=>{ if(x===inp) return; const b=x.getBoundingClientRect(), dy=bas ? b.top-a.top : a.top-b.top; if(dy<=5) return;
     const c=[Math.round(dy), Math.abs(b.left+b.width/2-ax)]; if(!cle || c[0]<cle[0]-5 || (Math.abs(c[0]-cle[0])<=5 && c[1]<cle[1])){ cle=c; best=x; } });
   return best ? Number(best.dataset.q) : null;
@@ -66505,15 +66505,25 @@ function _evlRendreSaisieEleve(corps, ev, g, C){
     if(PQ){ const gauche=_evlEl('div','min-width:0'); cols.appendChild(gauche);
       const zq=_evlEl('div','display:flex;flex-wrap:wrap;gap:8px'); zq.id='evl-pts'; gauche.appendChild(zq);
       r.pts=r.pts||{};
+      const QA=(g.questions||[]).filter(q=>((ev.qNeut)||[]).indexOf(q.id)<0);   /* V11.6.58 — toutes les questions (sauf neutralisées pour tous) : les désactivées restent visibles, grisées */
       const hote={}, sousQ=[];
-      _evlGroupesSousQ(Q.map(q=>String(q.l||'').split(' · ')[0].trim())).forEach(gr=>{ if(gr.base==null) return;   // V11.5.105 — sous-questions rassemblées
+      _evlGroupesSousQ(QA.map(q=>String(q.l||'').split(' · ')[0].trim())).forEach(gr=>{ if(gr.base==null) return;   // V11.5.105 — sous-questions rassemblées
         const bx=_evlEl('div','flex:'+gr.idx.length+' 1 '+(gr.idx.length*185+16)+'px;min-width:0;box-sizing:border-box;border:3px solid #1D4ED8;border-radius:12px;padding:3px 6px 6px;background:#EFF6FF'); bx.className='evl-sousq'; bx.dataset.q=gr.base;
         const h=_evlEl('div','display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:900;color:#1E3A8A;margin:0 4px 3px'); bx.appendChild(h);
         h.appendChild(_evlEl('span','', gr.base)); const st=_evlEl('span','', ''); h.appendChild(st);
         const sg=_evlEl('div','display:flex;gap:6px'); bx.appendChild(sg);
-        sousQ.push({Qs:gr.idx.map(k=>Q[k]), st}); gr.idx.forEach((k, m)=>{ hote[k]={bx, sg, premier:m===0}; }); });
+        sousQ.push({Qs:gr.idx.map(k=>QA[k]).filter(q=>Q.indexOf(q)>=0), st}); gr.idx.forEach((k, m)=>{ hote[k]={bx, sg, premier:m===0}; }); });
       const nomQ=(q)=>{ const k=g.questions.indexOf(q), court=String(q.l||'').split(' · ')[0].trim(); return /^Q?\d+[a-z]?(?:[.\-]\d+)?\)?$/i.test(court) ? q.l : 'Q'+(k+1)+(q.l ? ' · '+q.l : ''); };
-      Q.forEach((q, qi)=>{ const H=hote[qi], c=_evlEl('label','flex:1 1 175px;min-width:0;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:7px 9px;border:2px solid '+(qi===cur.c?'#111418':'#C9CDD3')+';border-radius:10px;font-weight:700;background:'+(qi===cur.c?'#FFFFFF':'var(--sur)'));
+      const coche=(q, off)=>{ const k=_evlEl('input','flex-shrink:0;width:18px;height:18px;margin:0;cursor:pointer;accent-color:#7C3AED'); k.type='checkbox'; k.className='evl-q-off'; k.dataset.qid=q.id; k.checked=off; k.tabIndex=-1;   // V11.6.58 — coche de désactivation par élève
+        k.title=off ? 'Question désactivée pour cet élève (barème adapté) : décocher pour la remettre' : 'Désactiver cette question pour cet élève : barème adapté, note recalculée sur les questions restantes';
+        k.onchange=()=>{ const O=((ev.res[u]||{}).qOff||[]).slice(), j=O.indexOf(q.id); if(k.checked){ if(j<0) O.push(q.id); } else if(j>=0) O.splice(j,1); _evlAdaptEcrire(ev, u, undefined, O); refaire(Math.max(0, Math.min(cur.c, Q.length-(k.checked?2:0)))); };
+        return k; };
+      QA.forEach((q, ai)=>{ const qi=Q.indexOf(q), H=hote[ai];
+        if(qi<0){ const c=_evlEl('label','flex:1 1 175px;min-width:0;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:7px 9px;border:2px dashed #A78BFA;border-radius:10px;font-weight:700;background:#F5F3FF;color:#6B7280;cursor:pointer'); c.className='evl-q-desact'; c.dataset.qid=q.id;   // V11.6.58
+          if(H){ if(H.premier) zq.appendChild(H.bx); H.sg.appendChild(c); } else zq.appendChild(c);
+          const t=_evlEl('div','flex:1;min-width:0'); t.appendChild(_evlEl('div','font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:line-through', nomQ(q))); t.appendChild(_evlEl('div','font-size:11.5px;font-weight:800;color:#6D28D9', 'désactivée pour cet élève')); t.title=nomQ(q); c.appendChild(t);
+          c.appendChild(_evlEl('span','font-weight:800;white-space:nowrap;text-decoration:line-through', '/ '+_evlFmt(q.max))); c.appendChild(coche(q, true)); return; }
+        const c=_evlEl('label','flex:1 1 175px;min-width:0;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:7px 9px;border:2px solid '+(qi===cur.c?'#111418':'#C9CDD3')+';border-radius:10px;font-weight:700;background:'+(qi===cur.c?'#FFFFFF':'var(--sur)'));
         if(H){ if(H.premier) zq.appendChild(H.bx); H.sg.appendChild(c); } else zq.appendChild(c);
         const t=_evlEl('div','flex:1;min-width:0'); t.appendChild(_evlEl('div','font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', nomQ(q))); t.title=nomQ(q); t.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis', (q.crit||[]).map(id=>(crit.find(x=>x.id===id)||{}).l||'').filter(Boolean).join(', '))); c.appendChild(t);
         const i=_evlEl('input','width:58px;flex-shrink:0;font:inherit;font-size:18px;font-weight:800;text-align:right;padding:4px 6px;border:2px solid #111418;border-radius:8px;background:#fff;color:#111418'); i.inputMode='decimal'; i.dataset.q=qi;
@@ -66532,11 +66542,13 @@ function _evlRendreSaisieEleve(corps, ev, g, C){
           if(e.key==='ArrowRight'){ if(qi<Q.length-1) aller(qi+1); else e.preventDefault(); return; }   // V11.5.105 — flèches
           if(e.key==='ArrowLeft'){ if(qi>0) aller(qi-1); else e.preventDefault(); return; }
           if(e.key==='ArrowDown' || e.key==='ArrowUp'){ const k=_evlCaseVerticale(i, e.key==='ArrowDown'); if(k!=null) aller(k); else e.preventDefault(); } };
-        c.appendChild(i); c.appendChild(_evlEl('span','font-weight:800;white-space:nowrap', '/ '+_evlFmt(q.max))); });
+        c.appendChild(i); c.appendChild(_evlEl('span','font-weight:800;white-space:nowrap', '/ '+_evlFmt(q.max))); c.appendChild(coche(q, false)); });
       sousQ.forEach(S2=>{ const m=S2.Qs.reduce((a,q)=>a+(Number(q.max)||0),0), V=S2.Qs.map(q=>r.pts[q.id]).filter(v=>v!=null && v!=='');
         S2.st.textContent=(V.length ? _evlFmt(Math.round(10*V.reduce((a,v)=>a+Number(v),0))/10) : '—')+' / '+_evlFmt(Math.round(10*m)/10); });
       const tot=_evlEl('div','display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0 0;font-size:16px;font-weight:800'); tot.id='evl-total'; gauche.appendChild(tot);
       tot.appendChild(_evlEl('span','', 'Total : '+_evlFmt(R.pq.total)+' / '+_evlFmt(R.pq.max)+(R.pq.complet ? '' : ' ('+R.pq.saisies+' / '+Q.length+' questions)')));
+      if(QA.length>Q.length) tot.appendChild(_evlEl('span','padding:3px 9px;border-radius:8px;background:#7C3AED;color:#fff;font-size:14px', '◆ '+(QA.length-Q.length)+' question'+(QA.length-Q.length>1?'s':'')+' désactivée'+(QA.length-Q.length>1?'s':'')+' : barème adapté'));   // V11.6.58
+      gauche.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx2);margin-top:4px', '☐ en bout de case : désactiver la question pour cet élève (barème adapté)'));
       { const nnr=_evlNbQNR(r, Q); if(nnr) tot.appendChild(_evlEl('span','padding:3px 9px;border-radius:8px;background:#E5E7EB;color:#374151;font-size:14px', nnr+' non répondue'+(nnr>1?'s':'')+' (NR)')); }   // V11.6.18
       if(ev.mode==='both') tot.appendChild(_evlEl('span','padding:4px 10px;border-radius:8px;background:#111418;color:#fff', 'Note : '+_evlFmt(R.note)+' / '+_evlFmt(ev.bareme)+(R.noteForcee?' (forcée)':''))); }
     if(crit.length){ const droite=_evlEl('div','min-width:0'); cols.appendChild(droite);
@@ -66778,6 +66790,16 @@ function _frStyle(){
 }
 const FR_COUL=['#DC2626','#F59E0B','#84CC16','#15803D'];
 function _frCoul(k, n){ const f=n>1 ? k/(n-1) : 1; return FR_COUL[Math.min(3, Math.round(f*3))]; }
+/** V11.6.58 — Mention de version sur la fiche : « Évaluation adaptée » (adaptation saisie, fiche EBEP ou sujet adapté)
+ *  ou « Évaluation aménagée » (fiche EBEP ou sujet aménagé) ; '' sinon. */
+function _frVersion(ev, uid, R){
+  const ad=(R && R.adapte) || ''; let v='', sj='';
+  try{ const f=((S.besoinsEleves||{})[ev.cls]||{})[uid]; if(f && typeof _ebepVersion==='function') v=_ebepVersion(f); }catch(e){}
+  try{ sj=(_sujDeEval(ev)||{})[uid]||''; }catch(e){}
+  if(ad || v==='adaptee' || sj==='adaptee') return 'Évaluation adaptée';
+  if(v==='amenagee' || sj==='amenagee') return 'Évaluation aménagée';
+  return '';
+}
 /** Fiche d'un élève (élément). */
 function _frFicheEl(ev, g, uid, o, moy){
   const D=_frDonnees(ev, g, uid), d=_evlEl('div'); d.className='fr-fiche';
@@ -66787,6 +66809,7 @@ function _frFicheEl(ev, g, uid, o, moy){
   let dl=ev.date||''; try{ dl=new Date(ev.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}); }catch(e){}
   const ti=_evlEl('div'); ti.className='fr-ti'; ti.appendChild(_evlEl('b',null,ev.titre||'Évaluation')); ti.appendChild(_evlEl('div',null,dl)); b.appendChild(ti);
   { const sj=_sujLib(_sujDeEval(ev)[uid]); if(sj){ const x=_evlEl('div','font-weight:800',sj); x.className='fr-suj'; ti.appendChild(x); } }   // V11.6.57
+  { const vr=_frVersion(ev, uid, D.R); if(vr){ const x=_evlEl('div','font-weight:800;font-style:italic',vr); x.className='fr-ver'; ti.appendChild(x); } }   // V11.6.58
   if(o.note && ev.mode!=='crit'){ const nt=_evlEl('div'); nt.className='fr-nt';
     if(D.R.code) nt.textContent=D.R.code; else { nt.appendChild(document.createTextNode(D.R.note!=null ? _evlFmt(D.R.note) : '…')); nt.appendChild(_evlEl('small',null,' / '+_evlFmt(ev.bareme||20)+(D.R.nn?' (non comptée)':''))); }
     b.appendChild(nt); }
