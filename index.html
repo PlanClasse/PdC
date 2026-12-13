@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.59';
+const APP_VERSION = 'v11.6.60';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -64803,7 +64803,7 @@ function _evlBlocAdapte(ev, g, u, apres){
     qz.appendChild(_evlEl('span','font-size:13px;font-weight:700','Questions posées :'));
     const off=r.qOff||[];
     (g.questions||[]).forEach((q, qi)=>{ const on=off.indexOf(q.id)<0;
-      const b=_evlEl('button','font:inherit;font-size:12.5px;font-weight:800;padding:3px 8px;border-radius:7px;cursor:pointer;border:2px solid #7C3AED;background:'+(on?'#7C3AED':'transparent')+';color:'+(on?'#fff':'#6D28D9')+';'+(on?'':'text-decoration:line-through'), (/^Q?\d+[a-z]?(?:[.\-]\d+)?\)?$/i.test(String(q.l||'').split(' · ')[0].trim()) ? String(q.l).split(' · ')[0].trim() : 'Q'+(qi+1))+' /'+_evlFmt(q.max));   // V11.5.105 — nom de la question (Q3a…)
+      const b=_evlEl('button','font:inherit;font-size:12.5px;font-weight:800;padding:3px 8px;border-radius:7px;cursor:pointer;border:2px solid #7C3AED;background:'+(on?'#7C3AED':'transparent')+';color:'+(on?'#fff':'#6D28D9')+';'+(on?'':'text-decoration:line-through'), _evlNomQ(q, qi)+' /'+_evlFmt(q.max));   // V11.6.60 — intitulé de la question (1a…), Qn seulement sans intitulé
       b.type='button'; b.setAttribute('aria-pressed', on?'true':'false'); b.title=on ? 'Posée : clic pour la retirer' : 'Non posée : clic pour la remettre';
       b.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); const O=((ev.res[u]||{}).qOff||[]).slice(), k=O.indexOf(q.id); if(k>=0) O.splice(k,1); else O.push(q.id); _evlAdaptEcrire(ev, u, undefined, O); maj(); };
       qz.appendChild(b); }); }
@@ -64982,7 +64982,7 @@ function _evlAnnuler(){
   if(d.q) setTimeout(()=>{ const i=document.querySelector('#evl-pts input[data-qid="'+d.q+'"]'); if(i){ if(cur) cur.c=Number(i.dataset.q); try{ i.focus(); i.select(); }catch(e){} } }, 0);
   let lib='dernière modification';
   if(d.u){ lib=getFullName(d.u)||d.u;
-    if(d.q){ const g=_evlGrilleEv(ev, _evlGrille(ev.grilleId)), Q=(g && g.questions)||[], k=Q.findIndex(x=>x.id===d.q), q=Q[k]; if(q) lib+=' · '+(String(q.l||'').split(' · ')[0].trim() || 'Q'+(k+1)); } }
+    if(d.q){ const g=_evlGrilleEv(ev, _evlGrille(ev.grilleId)), Q=(g && g.questions)||[], k=Q.findIndex(x=>x.id===d.q), q=Q[k]; if(q) lib+=' · '+_evlNomQ(q, k); } }
   _evlAnnToast('↶ Annulé : '+lib+(_evlAnn.pile.length ? '' : ' (plus rien à annuler)'));
   return true;
 }
@@ -65046,7 +65046,10 @@ const EVA_HEAT=[[241,167,167],[242,242,242],[159,215,174]], EVA_HEAT_FORT=[[224,
 function _evaHeat(p, fort){ const P=fort ? EVA_HEAT_FORT : EVA_HEAT, t=Math.max(0, Math.min(100, Number(p)||0))/100, k=t<.5 ? t*2 : (t-.5)*2, A=t<.5 ? P[0] : P[1], B=t<.5 ? P[1] : P[2];
   return 'rgb('+A.map((x,i)=>Math.round(x+(B[i]-x)*k)).join(',')+')'; }
 /** Nom court d'une question (Q3a, ou Qn). Pure. */
-function _evaNomQ(q, k){ const c=String((q && q.l)||'').split(' · ')[0].trim(); return /^Q?\d+[a-z]?(?:[.\-]\d+)?\)?$/i.test(c) ? c : 'Q'+(k+1); }
+/** V11.6.60 — Nom d'une question tel que l'enseignant l'a écrit dans la grille (partie avant « · ») : « 1a », « Ex. 2 »… ;
+ *  la numérotation interne « Qn » seulement si la question n'a pas d'intitulé. Pure. */
+function _evlNomQ(q, k){ const c=String((q && q.l)||'').split('·')[0].trim(); return c || 'Q'+((Number(k)||0)+1); }
+function _evaNomQ(q, k){ return _evlNomQ(q, k); }
 /** Copie d'une version adaptée (non noté, barème propre, fiche EBEP « Adaptée ») ? */
 function _evaAdaptee(e, u, r){
   r=r||{}; if(r.nn) return true; const b=Number(r.bar); if(b>0 && b!==(Number(e.bareme)||20)) return true;
@@ -65252,7 +65255,7 @@ function _evaRendre(corps){
   // Profil de la classe mise en avant
   if(Q.length && CS.length>1){ const c=carte(hl ? 'Profil de '+CU(hl) : 'Profil d’une classe', hl ? 'écart à la réussite des autres classes, en points de %' : 'choisir une classe dans « Mettre en avant »'); c.id='eva-profil'; colD.appendChild(c);
     if(hl) Q.forEach(qq=>{ const a=K.q[qq.id].cls[hl].pct, o=K.q[qq.id].autres[hl]; const ln=el('div','display:flex;align-items:center;gap:6px;height:22px;font-size:12px'); ln.className='eva-prof'; c.appendChild(ln);
-      ln.appendChild(el('b','width:44px;flex:none', qq.nom));
+      { const nb=el('b','min-width:44px;max-width:120px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', qq.nom); nb.title=qq.nom; ln.appendChild(nb); }
       const z=el('div','flex:1;display:flex;align-items:center;height:14px;position:relative'); ln.appendChild(z);
       const g=el('div','flex:1;display:flex;justify-content:flex-end;border-right:1.5px solid #9CA3AF;height:100%'), d=el('div','flex:1;display:flex;height:100%'); z.appendChild(g); z.appendChild(d);
       if(a==null || o==null){ ln.appendChild(el('span','width:40px;color:var(--tx2)', '·')); return; }
@@ -65733,7 +65736,7 @@ function _evlRendreEvals(corps){
       if(PQ2 && Number(ev.bareme)===somme && !ev.noteBrute) v.appendChild(_evlEl('span','font-size:13px;font-weight:500;color:var(--tx2);margin-left:6px','= somme des points')); zb.appendChild(v);
       if(h8) zb.appendChild(_evlEl('div','font-size:12px;color:#B45309;font-weight:700;margin-top:3px', (h8.qPtsAvant ? 'points des questions changés'+(h8.de!==h8.a ? ' · était /'+_evlFmt(h8.de) : '') : (h8.de!==h8.a ? 'était /'+_evlFmt(h8.de)+' · '+(h8.mode==='prorata' ? 'au prorata' : 'points gardés'+(ev.plafond ? ', plafonnées' : '')) : 'questions neutralisées'))+' · '+_evlJJMM(new Date(h8.d).toISOString().slice(0,10))));
       const QN8=PQ2 ? (gQ.questions||[]).filter(q=>(ev.qNeut||[]).indexOf(q.id)>=0) : [];
-      if(QN8.length) zb.appendChild(_evlEl('div','font-size:12px;color:#B91C1C;font-weight:800;margin-top:3px', '🚫 '+QN8.map(q=>String(q.l||'').split(' · ')[0].trim()||'Q').join(', ')+' neutralisée'+(QN8.length>1?'s':'')));
+      if(QN8.length) zb.appendChild(_evlEl('div','font-size:12px;color:#B91C1C;font-weight:800;margin-top:3px', '🚫 '+QN8.map(q=>_evlNomQ(q, (gQ.questions||[]).indexOf(q))).join(', ')+' neutralisée'+(QN8.length>1?'s':'')));
       const bz=_evlEl('div','display:flex;gap:6px;flex-wrap:wrap;align-self:center'); nr.appendChild(bz);
       const bc=_evlBtn(PQ2 ? '✎ Barème, questions…' : '✎ Changer le barème…','border:2px solid #111418', ()=>_evlFenetreBareme(ev, maj), 'Changer le barème, au prorata ou en gardant les points'+(PQ2 ? ' ; neutraliser des questions' : '')); bc.id='evl-bareme-chg'; bz.appendChild(bc);
       if(h8){ const bu=_evlBtn(h8.qPtsAvant ? '↶ Revenir aux points d’origine' : (h8.de!==h8.a ? '↶ Revenir à /'+_evlFmt(h8.de) : '↶ Rétablir les questions'),'border:2px solid #111418', ()=>{ _evlCiblesBareme(ev, _evlListe()).forEach(e=>_evlAnnulerBareme(e)); maj(); }, 'Défait le dernier changement'); bu.id='evl-bareme-annuler'; bz.appendChild(bu); } }
@@ -65968,7 +65971,7 @@ function _evlEditeurPoids(z, G, maj){
     const perso=!!(c.pq && Object.keys(c.pq).length);
     if(perso) h.appendChild(_evlBtn('↺ Prorata','padding:1px 8px;min-height:24px;font-size:12px', ()=>{ delete c.pq; maj(); }, 'Revenir au prorata des points'));
     const pct=()=>{ const W=Qs.map(q=>_evlPoidsQ(G.criteres, c.id, q)), s=W.reduce((a,x)=>a+x,0)||1; return W.map(x=>Math.round(100*x/s)); };
-    const nom=(q)=>{ const k=Q.indexOf(q); return 'Q'+(k+1)+(q.l ? ' '+q.l.split(' · ')[0] : ''); };
+    const nom=(q)=>_evlNomQ(q, Q.indexOf(q));   // V11.6.60
     if(Qs.length===2){ const P=pct(), lb=_evlEl('div','display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-top:4px'); w.appendChild(lb);
       const a=_evlEl('span','', ''), d=_evlEl('span','', ''); lb.appendChild(a); lb.appendChild(d);
       const s=_evlEl('input','width:100%;accent-color:#0F766E'); s.type='range'; s.min='0'; s.max='100'; s.step='5'; s.value=String(P[0]); w.appendChild(s);
@@ -66117,7 +66120,7 @@ function _evlFenetreBareme(ev, apres){
   // ── Onglet « Par question »
   const zQ=_evlEl('div','margin-bottom:10px'); zQ.id='evl-bareme-q'; if(PQ) db.appendChild(zQ);
   const Q=PQ ? (g.questions||[]) : [], neu=(q)=>(ev.qNeut||[]).indexOf(q.id)>=0, curQ=(q)=>neu(q) ? 0 : (Number(q.max)||0);
-  const nomQ=(q, k)=>String(q.l||'').split(' · ')[0].trim() || 'Q'+(k+1);
+  const nomQ=(q, k)=>_evlNomQ(q, k);
   const reussite={}; Q.forEach(q=>{ let s=0, n=0; cibles.forEach(e=>{ Object.keys(e.res||{}).forEach(u=>{ const r=e.res[u]||{}, p=(r.pts||{})[q.id]; if(r.code || p==null || p==='' || isNaN(Number(p)) || _evlQOffEleve(e, r).indexOf(q.id)>=0) return; s+=Number(p); n++; }); });
     reussite[q.id]=(n && Number(q.max)>0) ? Math.round(100*s/(n*Number(q.max))) : null; });
   const lignes={}, totQ=_evlEl('div','display:flex;gap:10px 14px;align-items:center;background:var(--sur2);border-radius:10px;padding:8px 12px;margin-top:10px;flex-wrap:wrap'); totQ.id='evl-bareme-qtot';
@@ -66581,7 +66584,7 @@ function _evlRendreSaisieEleve(corps, ev, g, C){
         h.appendChild(_evlEl('span','', gr.base)); const st=_evlEl('span','', ''); h.appendChild(st);
         const sg=_evlEl('div','display:flex;gap:6px'); bx.appendChild(sg);
         sousQ.push({Qs:gr.idx.map(k=>QA[k]).filter(q=>Q.indexOf(q)>=0), st}); gr.idx.forEach((k, m)=>{ hote[k]={bx, sg, premier:m===0}; }); });
-      const nomQ=(q)=>{ const k=g.questions.indexOf(q), court=String(q.l||'').split(' · ')[0].trim(); return /^Q?\d+[a-z]?(?:[.\-]\d+)?\)?$/i.test(court) ? q.l : 'Q'+(k+1)+(q.l ? ' · '+q.l : ''); };
+      const nomQ=(q)=>String(q.l||'').trim() || _evlNomQ(q, g.questions.indexOf(q));   // V11.6.60 — intitulé seul, Qn seulement sans intitulé
       const coche=(q, off)=>{ const k=_evlEl('input','flex-shrink:0;width:18px;height:18px;margin:0;cursor:pointer;accent-color:#7C3AED'); k.type='checkbox'; k.className='evl-q-off'; k.dataset.qid=q.id; k.checked=off; k.tabIndex=-1;   // V11.6.58 — coche de désactivation par élève
         k.title=off ? 'Question désactivée pour cet élève (barème adapté) : décocher pour la remettre' : 'Désactiver cette question pour cet élève : barème adapté, note recalculée sur les questions restantes';
         k.onchange=()=>{ const O=((ev.res[u]||{}).qOff||[]).slice(), j=O.indexOf(q.id); if(k.checked){ if(j<0) O.push(q.id); } else if(j>=0) O.splice(j,1); _evlAdaptEcrire(ev, u, undefined, O); refaire(Math.max(0, Math.min(cur.c, Q.length-(k.checked?2:0)))); };
@@ -66828,7 +66831,8 @@ function _frDonnees(ev, g, uid){
   const niv=crit.filter(c=>R.niv[c.id]!=null).map(c=>({c, k:Number(R.niv[c.id])}));
   let note20=null; if(R.note!=null) note20=Number(R.note)/(Number(ev.bareme)||20)*20; else if(niv.length) note20=niv.reduce((t,x)=>t+x.k/Math.max(1,N.length-1),0)/niv.length*20;
   const Q=(R.pq && g) ? ((_evlQuestionsPosees(_evlGrilleEv(ev, g), _evlQOffEleve(ev, r))||{}).questions||[]) : [];   // V11.6.49 — points propres, questions neutralisées
-  let pts=Q.map(q=>({l:String(q.l||'').split('·')[0].trim(), max:q.max, p:(r.pts||{})[q.id], nr:!!((r.nr||{})[q.id])}));
+  const QG=((_evlGrilleEv(ev, g)||{}).questions)||[];
+  let pts=Q.map((q, i)=>({l:_evlNomQ(q, QG.findIndex(x=>x.id===q.id)>=0 ? QG.findIndex(x=>x.id===q.id) : i), max:q.max, p:(r.pts||{})[q.id], nr:!!((r.nr||{})[q.id])}));
   if(!pts.some(x=>x.nr || (x.p!=null && x.p!==''))) pts=[];   // note tapée à la main sans détail : pas de points par question
   const nr=pts.filter(x=>x.nr).length;
   return {NP, R, N, crit, niv, note20, pts, nr, cls:ev.cls};
@@ -67209,12 +67213,12 @@ function _evlEditeurQuestions(f, G, maj){
   C.forEach(c=>{ const x=th(null,'min-width:110px'); x.appendChild(_evlEl('div','font-weight:800', c.l)); if(c.compId) x.appendChild(_evlEl('div','font-size:11px;font-weight:800;color:#5EEAD4', '🎯 '+c.compId)); });
   th('');
   Q.forEach((q, qi)=>{ const tr=_evlEl('tr','border-bottom:1px solid #C9CDD3;'+(qi%2?'background:var(--sur2)':'')); tr.className='evl-q'; T.appendChild(tr);
-    const t0=_evlEl('td','padding:6px 10px;white-space:nowrap'); tr.appendChild(t0); t0.appendChild(_evlEl('b','margin-right:6px', 'Q'+(qi+1)));
-    const li=inp(q.l, v=>{ q.l=v.trim(); }, 'min-width:170px'); li.placeholder='Intitulé (facultatif)'; t0.appendChild(li);
+    const t0=_evlEl('td','padding:6px 10px;white-space:nowrap'); tr.appendChild(t0);    // V11.6.60 — plus de « Qn » devant : l'intitulé saisi est le nom de la question partout
+    const li=inp(q.l, v=>{ q.l=v.trim(); }, 'min-width:170px'); li.placeholder='Intitulé (ex. 1a), sinon Q'+(qi+1); li.className='evl-q-nom'; t0.appendChild(li);
     const tp=_evlEl('td','padding:6px 10px;text-align:center'); tr.appendChild(tp); const m=inp(q.max, v=>{ const x=Number(String(v).replace(',','.')); q.max=x>0 ? x : 1; }, 'width:64px;text-align:center;font-weight:800', 'number'); m.step='0.5'; m.title='Points'; tp.appendChild(m);
     C.forEach(c=>{ const on=(q.crit||[]).indexOf(c.id)>=0, td=_evlEl('td','padding:6px 10px;text-align:center'); tr.appendChild(td);
       const b=_evlEl('button','font:inherit;width:30px;height:30px;border-radius:7px;cursor:pointer;font-weight:800;font-size:15px;'+(on?'background:#0F766E;border:2px solid #0F766E;color:#fff':'background:var(--sur);border:2px solid #8A9099;color:transparent'), '✓'); b.type='button'; b.className='evl-q-case';
-      b.setAttribute('aria-pressed', on?'true':'false'); b.title=(on?'Q'+(qi+1)+' compte pour « '+c.l+' » (clic : retirer)':'Q'+(qi+1)+' compte pour « '+c.l+' » ?');
+      b.setAttribute('aria-pressed', on?'true':'false'); b.title=(on?_evlNomQ(q, qi)+' compte pour « '+c.l+' » (clic : retirer)':_evlNomQ(q, qi)+' compte pour « '+c.l+' » ?');
       b.onclick=()=>{ q.crit=(q.crit||[]).filter(x=>x!==c.id); if(!on) q.crit.push(c.id); maj(); }; td.appendChild(b); });
     const ta=_evlEl('td','padding:6px 10px;white-space:nowrap;text-align:right'); tr.appendChild(ta);
     if(qi>0) ta.appendChild(_evlBtn('↑','padding:2px 7px;min-height:26px', ()=>{ const t=Q[qi-1]; Q[qi-1]=q; Q[qi]=t; maj(); }, 'Monter'));
