@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.60';
+const APP_VERSION = 'v11.6.61';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -64725,7 +64725,7 @@ const EVL_CODES=['Abs','Disp','NR'];
 const EVL_NIV_COUL=[['#DC2626','#FFFFFF'],['#EA580C','#FFFFFF'],['#15803D','#FFFFFF'],['#1D4ED8','#FFFFFF'],['#7C3AED','#FFFFFF'],['#0F766E','#FFFFFF']];   // V11.5.70 — couleurs franches (fond plein, chiffre blanc)
 function _evlGrilleExemple(){
   const c=(l, poids, comp, ind)=>({id:'c'+Math.random().toString(36).slice(2,8), l, poids, comp, ind});
-  return {id:'gr'+Date.now().toString(36), titre:'Présentation orale', ic:'🎤', portee:{type:'tous', val:''}, tags:['oral','projet'], niveaux:EVL_NIV_DEFAUT.slice(),
+  return {id:'gr'+Date.now().toString(36), titre:'Présentation orale', ic:'🎤', portee:{type:'tous', val:''}, tags:['oral','projet'], niveaux:EVL_NIV_DEFAUT.slice(), seuils:[30,90,100],
     criteres:[c('Voix',1,'',['Inaudible, lit ses notes','Audible par moments, lit souvent','Audible du fond de la salle, regarde le public','Varie le ton pour capter l’attention']),
       c('Posture',1,'',['Dos au public, gestes parasites','Face au public mais figé','Face au public, gestes adaptés','Se déplace, montre le support']),
       c('Support',1,'',['Absent ou illisible','Lisible mais surchargé','Clair, illustré','Sert vraiment l’explication']),
@@ -65812,7 +65812,8 @@ function _evlTouche(key, col, nCrit, nNiv, shift){
 /* ═══ V11.5.66 — Saisie des notes : S1 (tableau, ligne en cours en jaune), S3 (note seule en deux colonnes),
    S2 (un élève à la fois) ; questions dans les grilles (points → total, note et niveaux) ═══ */
 const EVL_JAUNE='#FACC15';
-/** Seuils (en %) d'une grille à N niveaux : N-1 valeurs ; 4 niveaux par défaut : 25, 50, 80. Pure. */
+/** Seuils (en %) d'une grille à N niveaux : N-1 valeurs ; 4 niveaux par défaut : 25, 50, 80 (grilles anciennes sans seuils enregistrés).
+ *  V11.6.61 — les NOUVELLES grilles enregistrent leurs seuils : 30 / 90 / 100 (demande du 13/12). Pure. */
 function _evlSeuils(g){
   const n=Math.max(2, ((g && g.niveaux)||EVL_NIV_DEFAUT).length);
   const s=(g && Array.isArray(g.seuils)) ? g.seuils.map(Number).filter(x=>!isNaN(x)) : [];
@@ -65851,7 +65852,7 @@ function _evlGroupesSousQ(L){
   return out.map(g=>g.idx.length>1 ? g : {base:null, idx:g.idx});
 }
 /* ═══ V11.5.103 — GRILLE DEPUIS UN TEXTE (copier-coller) ═══
-   Évaluation : Chaîne d'information        Niveau : 3e        Seuils : 25 50 80
+   Évaluation : Chaîne d'information        Niveau : 3e        Seuils : 30 90 100
    Q1   2    SFC 14.1                        (nom, points, compétence(s) séparées par des virgules,
    Q3b  1    SFC 13.2, SFC 14.1 : Intitulé    puis « : intitulé » facultatif ; tabulation, | ou ; acceptés)
    Poids SFC 13.2 : Q3b 40, Q5 60            (facultatif : sinon au prorata des points) */
@@ -65924,14 +65925,14 @@ function _evlGrilleDepuisTexte(txt, itemsDe, libDe, t){
     const pos=new Map(crit.map((c,i)=>[c, i])), r=(c)=>rang[c.compId]!=null ? rang[c.compId] : 1e6+pos.get(c);
     crit.sort((a,b)=>r(a)-r(b)); }
   if(E.length) return {erreurs:E, lu:A};
-  return {lu:A, grille:{id:'gr'+cle, titre:A.titre||'Contrôle', ic:'📝', portee:niv ? {type:'niveau', val:niv} : {type:'tous', val:''}, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:(A.seuils||[25,50,80]).slice(), expertManuel:A.expert!=='auto', criteres:crit, questions, cree:Date.now(), maj:Date.now()}};
+  return {lu:A, grille:{id:'gr'+cle, titre:A.titre||'Contrôle', ic:'📝', portee:niv ? {type:'niveau', val:niv} : {type:'tous', val:''}, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:(A.seuils||[30,90,100]).slice(), expertManuel:A.expert!=='auto', criteres:crit, questions, cree:Date.now(), maj:Date.now()}};
 }
 function _evlRendreImport(corps){
   const z=_evlEl('div','max-width:1100px;background:var(--sur);border:2px solid #111418;border-radius:14px;padding:14px 16px'); z.id='evl-import'; corps.appendChild(z);
   const hd=_evlEl('div','display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px'); z.appendChild(hd);
   hd.appendChild(_evlBtn('‹ Toutes les grilles','border:2px solid #111418', ()=>{ _evl.importTxt=false; _evlRendre(); }));
   hd.appendChild(_evlEl('b','font-size:18px','📋 Nouvelle grille depuis un texte'));
-  const ex='Évaluation : Chaîne d’information\nNiveau : 3e\nSeuils : 25 50 80\n\nQ1   2    SFC 14.1\nQ2   1,5  SFC 14.2\nQ3a  2    SFC 14.1\nQ3b  1    SFC 13.2\nQ4   2    SFC 14.2\nQ5   3    SFC 13.2 : Convertir une mesure\nQ6   2    SFC 13.1\nQ7   4    OST 32\nQ8   2    OST 12 (4e)\n\nPoids SFC 13.2 : Q3b 40, Q5 60\nOrdre : OST 32, SFC 13.1, SFC 13.2, SFC 14.1, SFC 14.2, OST 12 (4e)';
+  const ex='Évaluation : Chaîne d’information\nNiveau : 3e\nSeuils : 30 90 100\n\nQ1   2    SFC 14.1\nQ2   1,5  SFC 14.2\nQ3a  2    SFC 14.1\nQ3b  1    SFC 13.2\nQ4   2    SFC 14.2\nQ5   3    SFC 13.2 : Convertir une mesure\nQ6   2    SFC 13.1\nQ7   4    OST 32\nQ8   2    OST 12 (4e)\n\nPoids SFC 13.2 : Q3b 40, Q5 60\nOrdre : OST 32, SFC 13.1, SFC 13.2, SFC 14.1, SFC 14.2, OST 12 (4e)';
   z.appendChild(_evlEl('div','font-size:13.5px;color:var(--tx2);margin-bottom:8px','Une ligne par question : nom, points, compétence(s) séparées par des virgules, puis « : intitulé » si besoin. Sans compétence (ex. « Lang  1 ») : la question compte seulement dans la note. Tabulations, | et ; acceptés (tableau copié depuis Word ou Excel). « Poids » est facultatif : sans lui, chaque question compte au prorata de ses points. « Ordre » (facultatif) range les compétences de la grille comme dans le tableau de bilan du document ; sans lui, elles suivent l’ordre des questions. La note est la somme des points.'));
   const row=_evlEl('div','display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px'); z.appendChild(row);
   const ta=_evlEl('textarea','width:100%;box-sizing:border-box;min-height:340px;font:14px/1.55 "DM Mono",Consolas,monospace;padding:10px;border:2px solid #8A9099;border-radius:10px;background:var(--sur);color:var(--tx)'); ta.id='evl-import-texte'; ta.placeholder=ex; ta.value=_evl.importVal||''; row.appendChild(ta);
@@ -66844,7 +66845,22 @@ function _frTexteGen(ev, g, uid, D){
   const d={code:D.R.code, sexe:D.NP.sexe, note20:D.note20, nr:D.nr, prec:D.R.code ? null : _frPrec(ev, uid), niv:D.niv.map(y=>({nom:_frNomComp(y.c, nb), fort:y.k>=half}))};
   return _frCommentaire(d, _frPhrases(S.reglages && S.reglages.frPhrases), {ton:o.ton, seed:_frHash(uid)+(Number(x.v)||0)});
 }
-function _frTexte(ev, g, uid, D){ const x=((ev.retour||{})[uid])||{}; if(x.t) return {t:x.t, src:'main'}; const c=_evlCom(ev, uid); if(c) return {t:c, src:'com'}; return {t:_frTexteGen(ev, g, uid, D), src:'gen'}; }
+/** V11.6.61 — Texte proposé : les phrases automatiques, puis le commentaire 💬 de la saisie à la suite (demande du 13/12). */
+function _frTexteAuto(ev, g, uid, D){ return [_frTexteGen(ev, g, uid, D), _evlCom(ev, uid)].map(x=>String(x||'').trim()).filter(Boolean).join(' '); }
+/** Texte de la fiche : écrit à la main (il remplace tout), sinon proposé + 💬. */
+function _frTexte(ev, g, uid, D){ const x=((ev.retour||{})[uid])||{}; if(x.t) return {t:x.t, src:'main'}; return {t:_frTexteAuto(ev, g, uid, D), src:_evlCom(ev, uid) ? 'com' : 'gen'}; }
+/** V11.6.61 — Enregistre un commentaire modifié à la main ; vide ou identique au texte proposé : retour au proposé. */
+function _frEcrireTexte(ev, g, u, v){ v=String(v||'').trim(); ev.retour=ev.retour||{}; const x=ev.retour[u]=ev.retour[u]||{};
+  if(!v || v===_frTexteAuto(ev, g, u)) delete x.t; else x.t=v; if(!x.t && !x.v) delete ev.retour[u]; }
+/** V11.6.61 — Feuilles dans l'ordre d'impression : [{ev, g, uids}] (une nouvelle feuille à chaque classe). Pure. */
+function _frFeuilles(items, o){ const F=[]; (items||[]).forEach(it=>_frPagesDe(it.uids, o && o.parPage).forEach(L=>F.push({ev:it.ev, g:it.g, uids:L}))); return F; }
+/** V11.6.61 — Commentaires de l'aperçu modifiables : la frappe est gardée au fur et à mesure, enregistrée en quittant le champ. */
+function _frEditable(root, f){
+  root.querySelectorAll('.fr-fiche[data-uid]').forEach(fi=>{ const u=fi.dataset.uid, c=fi.querySelector('.fr-com'); if(!c) return;
+    c.contentEditable='true'; c.spellcheck=true; c.classList.add('fr-edit'); c.title='Cliquer pour modifier ce commentaire';
+    c.addEventListener('input', ()=>{ _frEcrireTexte(f.ev, f.g, u, c.innerText); });
+    c.addEventListener('blur', ()=>{ _frEcrireTexte(f.ev, f.g, u, c.innerText); _evlSauver(f.ev); }); });
+}
 function _frStyle(){
   if(document.getElementById('fr-style')) return; _evlImpStyle();
   const st=document.createElement('style'); st.id='fr-style';
@@ -66857,6 +66873,7 @@ function _frStyle(){
    +'.fr-nv{display:flex;gap:2px}.fr-nv span{width:1.3em;height:.95em;border:1px solid #333;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.fr-cp .t{min-width:5em;text-align:right;font-weight:700;font-size:.88em}'
    +'.fr-leg{font-size:.78em;color:#555;margin-top:2px}.fr-qs{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.fr-qs span{border:1px solid #999;border-radius:3px;padding:0 4px;font-size:.85em}.fr-qs .nr{background:#eee;color:#555}'
    +'.fr-com{margin-top:4px;line-height:1.35;border-left:3px solid #111;padding-left:6px}.fr-bas{margin-top:auto;display:flex;justify-content:space-between;font-size:.85em;color:#333;padding-top:3px}'
+   +'.fr-edit{cursor:text;outline:1px dashed transparent;outline-offset:2px}.fr-edit:hover{outline-color:#0F766E}.fr-edit:focus{outline:2px solid #0F766E;background:#F0FDFA}'   // V11.6.61
    +'@media print{ .fr-page{page-break-after:always;break-after:page} }';
   document.head.appendChild(st);
 }
@@ -66874,7 +66891,7 @@ function _frVersion(ev, uid, R){
 }
 /** Fiche d'un élève (élément). */
 function _frFicheEl(ev, g, uid, o, moy){
-  const D=_frDonnees(ev, g, uid), d=_evlEl('div'); d.className='fr-fiche';
+  const D=_frDonnees(ev, g, uid), d=_evlEl('div'); d.className='fr-fiche'; d.dataset.uid=uid;   // V11.6.61 — repère pour l'aperçu modifiable
   const ent=_evlEl('div'); ent.className='fr-ent'; d.appendChild(ent);
   const a=_evlEl('div'); a.appendChild(_evlEl('div',null,(D.NP.prenom+' '+D.NP.nom).trim())).className='fr-nom'; a.appendChild(_evlEl('div',null,String(ev.cls).toUpperCase())); ent.appendChild(a);
   const b=_evlEl('div','display:flex;align-items:flex-start'); ent.appendChild(b);
@@ -66921,15 +66938,19 @@ function _frImprimer(items, o){
   window.addEventListener('afterprint', fin);
   try{ window.print(); }catch(e){}
 }
-let _fr={evId:'', vue:'apercu', lot:false, exclus:{}, choisir:false};
+let _fr={evId:'', vue:'apercu', lot:false, exclus:{}, choisir:false, page:0};
 /** Fenêtre « 🧾 Fiches retour » (#fr-modal, z 486). */
 function openFicheRetour(evId){
   const ev=_evlListe().find(e=>e.id===evId); if(!ev) return;
-  if(_fr.evId!==evId) _fr={evId, vue:'apercu', lot:false, exclus:{}, choisir:false};
+  if(_fr.evId!==evId) _fr={evId, vue:'apercu', lot:false, exclus:{}, choisir:false, page:0};
   _frStyle(); let ov=document.getElementById('fr-modal'); if(ov) ov.remove();
   ov=_evlEl('div','position:fixed;inset:0;z-index:486;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:1vh 1vw'); ov.id='fr-modal';
   const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); _evlSauver(ev); };
-  const esc=(e)=>{ if(e.key==='Escape' && document.getElementById('fr-modal')){ e.stopPropagation(); e.preventDefault(); fermer(); } };
+  const esc=(e)=>{ if(!document.getElementById('fr-modal')) return;
+    if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); fermer(); return; }
+    // V11.6.61 — ← → : feuille précédente / suivante dans l'aperçu (pas pendant une frappe)
+    if((e.key==='ArrowLeft' || e.key==='ArrowRight') && _fr.vue==='apercu'){ const t=e.target; if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const b=document.getElementById(e.key==='ArrowLeft' ? 'fr-prec' : 'fr-suiv'); if(b && !b.disabled){ e.preventDefault(); b.click(); } } };
   document.addEventListener('keydown', esc, true);
   ov.addEventListener('pointerdown', e=>{ if(e.target===ov) fermer(); });
   document.body.appendChild(ov);
@@ -66955,7 +66976,7 @@ function openFicheRetour(evId){
     [1,2,3,4].forEach(n=>{ const c=_evlChip(n+' par page', o.parPage===n, ()=>{ o.parPage=n; try{ saveS(); }catch(e){} rendre(); }); c.dataset.frpp=n; cote.appendChild(c); });
     cote.appendChild(_evlLab('Commentaires'));
     { let main=0, com=0, n=0; items.forEach(it=>it.uids.forEach(u=>{ n++; if((((it.ev.retour||{})[u])||{}).t) main++; else if(_evlCom(it.ev,u)) com++; }));
-      cote.appendChild(_evlEl('div','font-size:12px;margin-bottom:4px', n+' fiche'+(n>1?'s':'')+' · '+main+' écrit'+(main>1?'s':'')+' à la main · '+com+' repris de la saisie 💬 · '+(n-main-com)+' proposé'+((n-main-com)>1?'s':''))); }
+      cote.appendChild(_evlEl('div','font-size:12px;margin-bottom:4px', n+' fiche'+(n>1?'s':'')+' · '+main+' écrit'+(main>1?'s':'')+' à la main · '+com+' avec le 💬 de la saisie à la suite · '+(n-main-com)+' proposé'+((n-main-com)>1?'s':''))); }
     cote.appendChild(_evlChip('Encourageant', o.ton!=='neutre', ()=>{ o.ton='enc'; try{ saveS(); }catch(e){} rendre(); }, 'Ajoute une phrase de fin qui encourage'));
     cote.appendChild(_evlChip('Neutre', o.ton==='neutre', ()=>{ o.ton='neutre'; try{ saveS(); }catch(e){} rendre(); }, 'Sans phrase de fin'));
     const vues=_evlEl('div','display:flex;gap:6px;flex-wrap:wrap;margin-top:8px'); cote.appendChild(vues);
@@ -66967,27 +66988,34 @@ function openFicheRetour(evId){
     if(_fr.vue==='com') return _frVueCommentaires(droite, items, rendre);
     if(_fr.vue==='phr') return _frVuePhrases(droite, rendre);
     if(!items.length){ droite.appendChild(_evlEl('div','color:var(--tx3)','Aucun élève choisi.')); return; }
-    const P=_frPagesEl([{ev:items[0].ev, g:items[0].g, uids:items[0].uids.slice(0, o.parPage)}], o);
+    // V11.6.61 — toutes les feuilles, une à une (◀ ▶, ← →, une pastille par classe du lot) ; commentaires modifiables dans l'aperçu
+    const F=_frFeuilles(items, o); _fr.page=Math.max(0, Math.min(F.length-1, Number(_fr.page)||0)); const f=F[_fr.page];
+    const nav=_evlEl('div','display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:8px'); nav.id='fr-nav'; droite.appendChild(nav);
+    const prec=_evlBtn('◀','padding:3px 14px', ()=>{ if(_fr.page>0){ _fr.page--; rendre(); } }, 'Feuille précédente (←)'); prec.id='fr-prec'; prec.disabled=_fr.page<=0; nav.appendChild(prec);
+    const num=_evlEl('div','font-weight:800;font-size:14px;min-width:190px;text-align:center', 'Feuille '+(_fr.page+1)+' / '+F.length+' · '+String(f.ev.cls).toUpperCase()); num.id='fr-num'; nav.appendChild(num);
+    const suiv=_evlBtn('▶','padding:3px 14px', ()=>{ if(_fr.page<F.length-1){ _fr.page++; rendre(); } }, 'Feuille suivante (→)'); suiv.id='fr-suiv'; suiv.disabled=_fr.page>=F.length-1; nav.appendChild(suiv);
+    if(items.length>1) items.forEach(it=>{ const k=F.findIndex(x=>x.ev===it.ev); const ch=_evlChip(String(it.ev.cls).toUpperCase(), f.ev===it.ev, ()=>{ _fr.page=k; rendre(); }); ch.dataset.frcls=it.ev.cls; nav.appendChild(ch); });
+    const P=_frPagesEl([{ev:f.ev, g:f.g, uids:f.uids}], o);
     const sc=_frEchelle(window.innerWidth, window.innerHeight), w=_evlEl('div','width:'+Math.round(718*sc)+'px;height:'+Math.round(1040*sc)+'px;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.18);background:#fff;overflow:hidden'); w.id='fr-apercu'; droite.appendChild(w);
     const inner=_evlEl('div','transform:scale('+sc+');transform-origin:0 0;width:19cm;padding:0'); w.appendChild(inner); inner.appendChild(P[0]);
-    droite.appendChild(_evlEl('div','text-align:center;font-size:12px;color:var(--tx3);margin-top:8px','Aperçu de la 1re feuille · '+nPages+' feuille'+(nPages>1?'s':'')+' en tout'));
+    _frEditable(inner, f);
+    droite.appendChild(_evlEl('div','text-align:center;font-size:12px;color:var(--tx3);margin-top:8px',(o.com ? 'Clique dans un commentaire pour le modifier · ' : '')+'← → pour changer de feuille · '+nPages+' feuille'+(nPages>1?'s':'')+' en tout'));
   };
   rendre();
 }
 /** Échelle de l'aperçu : la feuille (718 × 1040 px) tient dans la place laissée à droite. Pure. */
-function _frEchelle(W, H){ const l=Math.min(1500, W*0.98)-340-40, h=H*0.96-70; return Math.round(Math.max(0.45, Math.min(1.2, l/718, h/1040))*100)/100; }
+function _frEchelle(W, H){ const l=Math.min(1500, W*0.98)-340-40, h=H*0.96-120;   /* V11.6.61 — place pour la barre ◀ ▶ */ return Math.round(Math.max(0.45, Math.min(1.2, l/718, h/1040))*100)/100; }
 function _frVueCommentaires(z, items, rendre){
-  z.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-bottom:6px','Proposés à partir de la note, des niveaux, des questions sans réponse et de l\'évaluation précédente. Tout est modifiable ; ↻ donne une autre formulation.'));
+  z.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-bottom:6px','Proposés à partir de la note, des niveaux, des questions sans réponse et de l\'évaluation précédente ; le commentaire 💬 de la saisie s\'ajoute à la fin. Tout est modifiable ; ↻ donne une autre formulation.'));
   const tout=_evlBtn('↺ Tout reproposer','margin-bottom:8px', ()=>{ if(!confirm('Effacer les commentaires écrits à la main sur ces fiches et reprendre les propositions ? (les commentaires 💬 de la saisie restent)')) return;
     items.forEach(it=>{ it.uids.forEach(u=>{ if(it.ev.retour && it.ev.retour[u]) delete it.ev.retour[u]; }); _evlSauver(it.ev); }); rendre(); }); z.appendChild(tout);
   items.forEach(it=>{ if(items.length>1) z.appendChild(_evlEl('div','font-weight:800;margin:10px 0 2px', String(it.ev.cls).toUpperCase()));
     it.uids.forEach(u=>{ const D=_frDonnees(it.ev, it.g, u), T=_frTexte(it.ev, it.g, u, D); const L=_evlEl('div','display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--brd)'); L.className='fr-ligne'; L.dataset.uid=u; z.appendChild(L);
       const who=_evlEl('div','width:180px;flex-shrink:0;font-size:14px'); L.appendChild(who); who.appendChild(_evlEl('div','font-weight:700',(D.NP.prenom+' '+D.NP.nom).trim()));
       const info=D.R.code ? D.R.code : [D.R.note!=null ? _evlFmt(D.R.note)+' / '+_evlFmt(it.ev.bareme||20) : '', D.nr ? D.nr+' NR' : ''].filter(Boolean).join(' · ');
-      who.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx3)', info+(T.src==='main'?' · ✎ modifié':T.src==='com'?' · 💬 saisie':'')));
+      who.appendChild(_evlEl('div','font-size:11.5px;color:var(--tx3)', info+(T.src==='main'?' · ✎ modifié':T.src==='com'?' · 💬 ajouté':'')));
       const ta=document.createElement('textarea'); ta.value=T.t; ta.style.cssText='flex:1;font:inherit;font-size:14.5px;border:1px solid var(--brd);border-radius:7px;padding:5px;min-height:56px;resize:vertical;background:var(--sur);color:var(--tx)'; L.appendChild(ta);
-      ta.onchange=()=>{ const v=ta.value.trim(); it.ev.retour=it.ev.retour||{}; const x=it.ev.retour[u]=it.ev.retour[u]||{};
-        if(!v || v===_frTexteGen(it.ev, it.g, u)) delete x.t; else x.t=v; if(!x.t && !x.v) delete it.ev.retour[u]; _evlSauver(it.ev); };
+      ta.onchange=()=>{ _frEcrireTexte(it.ev, it.g, u, ta.value); _evlSauver(it.ev); };   // V11.6.61
       const rb=_evlBtn('↻','padding:2px 9px', ()=>{ it.ev.retour=it.ev.retour||{}; const x=it.ev.retour[u]=it.ev.retour[u]||{}; delete x.t; x.v=(Number(x.v)||0)+1; _evlSauver(it.ev); rendre(); }, 'Autre formulation (remplace le texte écrit à la main)'); rb.className='fr-autre'; L.appendChild(rb); }); });
 }
 function _frVuePhrases(z, rendre){
@@ -67128,7 +67156,7 @@ function _evlDupliquerGrille(G){
 /** Nouvelle grille : 'vide', 'ref' (critères depuis le référentiel), 'questions' (contrôle avec questions). */
 function _evlNouvelleGrille(mode){
   const Gall=_evlGrilles(), t=Date.now().toString(36), p=/^[3456]$/.test(String(_evl.portee)) ? {type:'niveau', val:String(_evl.portee)} : {type:'tous', val:''};
-  const g={id:'gr'+t, titre:mode==='questions' ? 'Contrôle' : 'Nouvelle grille', ic:mode==='questions' ? '📝' : (mode==='ref' ? '🎯' : '📋'), portee:p, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), expertManuel:true,   // V11.6.38
+  const g={id:'gr'+t, titre:mode==='questions' ? 'Contrôle' : 'Nouvelle grille', ic:mode==='questions' ? '📝' : (mode==='ref' ? '🎯' : '📋'), portee:p, tags:[], niveaux:EVL_NIV_DEFAUT.slice(), seuils:[30,90,100], expertManuel:true,   // V11.6.38 ; V11.6.61 seuils 30 / 90 / 100
     criteres:mode==='ref' ? [] : [{id:'c'+t, l:'Critère 1', poids:1, comp:'', ind:['','','','']}], cree:Date.now(), maj:Date.now()};
   if(mode==='questions') g.questions=[1,2,3].map(k=>({id:'q'+t+k, l:'', max:2, crit:['c'+t]}));
   Gall.push(g); _evl.grId=g.id; _evl.bibOnglet=mode==='questions' ? 'questions' : 'grille'; _evl.refPick=mode==='ref'; _evl.refSel={}; _evl.refQ=''; _evlSauver(); _evlRendre(); return g;
