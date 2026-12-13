@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.61';
+const APP_VERSION = 'v11.6.62';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -66938,11 +66938,11 @@ function _frImprimer(items, o){
   window.addEventListener('afterprint', fin);
   try{ window.print(); }catch(e){}
 }
-let _fr={evId:'', vue:'apercu', lot:false, exclus:{}, choisir:false, page:0};
+let _fr={evId:'', vue:'apercu', lot:false, exclus:{}, choisir:false, page:0, zoom:1};
 /** Fenêtre « 🧾 Fiches retour » (#fr-modal, z 486). */
 function openFicheRetour(evId){
   const ev=_evlListe().find(e=>e.id===evId); if(!ev) return;
-  if(_fr.evId!==evId) _fr={evId, vue:'apercu', lot:false, exclus:{}, choisir:false, page:0};
+  if(_fr.evId!==evId) _fr={evId, vue:'apercu', lot:false, exclus:{}, choisir:false, page:0, zoom:_fr.zoom||1};   // V11.6.62 — le zoom choisi est gardé
   _frStyle(); let ov=document.getElementById('fr-modal'); if(ov) ov.remove();
   ov=_evlEl('div','position:fixed;inset:0;z-index:486;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:1vh 1vw'); ov.id='fr-modal';
   const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); _evlSauver(ev); };
@@ -66950,13 +66950,16 @@ function openFicheRetour(evId){
     if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); fermer(); return; }
     // V11.6.61 — ← → : feuille précédente / suivante dans l'aperçu (pas pendant une frappe)
     if((e.key==='ArrowLeft' || e.key==='ArrowRight') && _fr.vue==='apercu'){ const t=e.target; if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const b=document.getElementById(e.key==='ArrowLeft' ? 'fr-prec' : 'fr-suiv'); if(b && !b.disabled){ e.preventDefault(); b.click(); } } };
+      const b=document.getElementById(e.key==='ArrowLeft' ? 'fr-prec' : 'fr-suiv'); if(b && !b.disabled){ e.preventDefault(); b.click(); } }
+    // V11.6.62 — + et − : zoom de l'aperçu ; 0 : feuille ajustée
+    if(['+','=','-','0'].includes(e.key) && !e.ctrlKey && !e.metaKey && _fr.vue==='apercu'){ const t=e.target; if(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const b=document.getElementById(e.key==='-' ? 'fr-zoom-moins' : e.key==='0' ? 'fr-zoom-ajuster' : 'fr-zoom-plus'); if(b && !b.disabled){ e.preventDefault(); b.click(); } } };
   document.addEventListener('keydown', esc, true);
   ov.addEventListener('pointerdown', e=>{ if(e.target===ov) fermer(); });
   document.body.appendChild(ov);
   const lot=ev.lot ? _evlListe().filter(e=>e.lot===ev.lot) : [ev];
   const rendre=()=>{ ov.textContent=''; const o=_frOpts(), items=_frItems(ev);
-    const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1500px,98vw);height:96vh;display:flex;overflow:hidden'); box.id='fr-box'; ov.appendChild(box);   // V11.6.47 — fenêtre presque plein écran
+    const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);width:min(1900px,99vw);height:98vh;display:flex;overflow:hidden'); box.id='fr-box'; ov.appendChild(box);   // V11.6.47 — fenêtre presque plein écran ; V11.6.62 agrandie
     const cote=_evlEl('div','width:340px;flex-shrink:0;padding:14px;border-right:1px solid var(--brd);overflow:auto'); box.appendChild(cote);
     const hd=_evlEl('div','display:flex;align-items:center;gap:6px'); cote.appendChild(hd);
     hd.appendChild(_evlEl('div','font-family:Georgia,serif;font-size:19px;flex:1','🧾 Fiches retour'));
@@ -66994,17 +66997,25 @@ function openFicheRetour(evId){
     const prec=_evlBtn('◀','padding:3px 14px', ()=>{ if(_fr.page>0){ _fr.page--; rendre(); } }, 'Feuille précédente (←)'); prec.id='fr-prec'; prec.disabled=_fr.page<=0; nav.appendChild(prec);
     const num=_evlEl('div','font-weight:800;font-size:14px;min-width:190px;text-align:center', 'Feuille '+(_fr.page+1)+' / '+F.length+' · '+String(f.ev.cls).toUpperCase()); num.id='fr-num'; nav.appendChild(num);
     const suiv=_evlBtn('▶','padding:3px 14px', ()=>{ if(_fr.page<F.length-1){ _fr.page++; rendre(); } }, 'Feuille suivante (→)'); suiv.id='fr-suiv'; suiv.disabled=_fr.page>=F.length-1; nav.appendChild(suiv);
+    { const zg=_evlEl('div','display:flex;align-items:center;gap:4px;margin-left:14px;padding-left:14px;border-left:1px solid var(--brd)'); zg.id='fr-zoom'; nav.appendChild(zg);   // V11.6.62 — zoom
+      const zm=_evlBtn('−','padding:3px 12px', ()=>{ _fr.zoom=_frZoomPas(_fr.zoom, -1); rendre(); }, 'Réduire (touche −)'); zm.id='fr-zoom-moins'; zm.disabled=(Number(_fr.zoom)||1)<=1; zg.appendChild(zm);
+      const za=_evlBtn((Number(_fr.zoom)||1)>1 ? '🔍 ×'+String(_fr.zoom).replace('.',',') : '🔍 Ajusté','padding:3px 10px;min-width:92px', ()=>{ _fr.zoom=1; rendre(); }, 'Feuille entière (touche 0)'); za.id='fr-zoom-ajuster'; zg.appendChild(za);
+      const zp=_evlBtn('+','padding:3px 12px', ()=>{ _fr.zoom=_frZoomPas(_fr.zoom, 1); rendre(); }, 'Agrandir la fiche (touche +)'); zp.id='fr-zoom-plus'; zp.disabled=(Number(_fr.zoom)||1)>=FR_ZOOMS[FR_ZOOMS.length-1]; zg.appendChild(zp); }
     if(items.length>1) items.forEach(it=>{ const k=F.findIndex(x=>x.ev===it.ev); const ch=_evlChip(String(it.ev.cls).toUpperCase(), f.ev===it.ev, ()=>{ _fr.page=k; rendre(); }); ch.dataset.frcls=it.ev.cls; nav.appendChild(ch); });
     const P=_frPagesEl([{ev:f.ev, g:f.g, uids:f.uids}], o);
-    const sc=_frEchelle(window.innerWidth, window.innerHeight), w=_evlEl('div','width:'+Math.round(718*sc)+'px;height:'+Math.round(1040*sc)+'px;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.18);background:#fff;overflow:hidden'); w.id='fr-apercu'; droite.appendChild(w);
+    const sc=_frZoomEchelle(_frEchelle(window.innerWidth, window.innerHeight), _fr.zoom), w=_evlEl('div','width:'+Math.round(718*sc)+'px;height:'+Math.round(1040*sc)+'px;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.18);background:#fff;overflow:hidden'); w.id='fr-apercu'; droite.appendChild(w);
     const inner=_evlEl('div','transform:scale('+sc+');transform-origin:0 0;width:19cm;padding:0'); w.appendChild(inner); inner.appendChild(P[0]);
     _frEditable(inner, f);
-    droite.appendChild(_evlEl('div','text-align:center;font-size:12px;color:var(--tx3);margin-top:8px',(o.com ? 'Clique dans un commentaire pour le modifier · ' : '')+'← → pour changer de feuille · '+nPages+' feuille'+(nPages>1?'s':'')+' en tout'));
+    droite.appendChild(_evlEl('div','text-align:center;font-size:12px;color:var(--tx3);margin-top:8px',(o.com ? 'Clique dans un commentaire pour le modifier · ' : '')+'← → pour changer de feuille · + − pour zoomer · '+nPages+' feuille'+(nPages>1?'s':'')+' en tout'));
   };
   rendre();
 }
 /** Échelle de l'aperçu : la feuille (718 × 1040 px) tient dans la place laissée à droite. Pure. */
-function _frEchelle(W, H){ const l=Math.min(1500, W*0.98)-340-40, h=H*0.96-120;   /* V11.6.61 — place pour la barre ◀ ▶ */ return Math.round(Math.max(0.45, Math.min(1.2, l/718, h/1040))*100)/100; }
+/** V11.6.62 — Paliers du zoom de l'aperçu (1 = feuille ajustée à la place) et échelle obtenue. Pures. */
+const FR_ZOOMS=[1, 1.25, 1.5, 2, 2.5, 3];
+function _frZoomPas(z, sens){ const L=FR_ZOOMS; let i=L.indexOf(Number(z)); if(i<0) i=0; return L[Math.max(0, Math.min(L.length-1, i+(sens>0?1:-1)))]; }
+function _frZoomEchelle(fit, z){ return Math.round(fit*(Number(z)||1)*100)/100; }
+function _frEchelle(W, H){ const l=Math.min(1900, W*0.99)-340-40, h=H*0.98-120;   /* V11.6.61 — place pour la barre ◀ ▶ */ return Math.round(Math.max(0.45, Math.min(1.2, l/718, h/1040))*100)/100; }
 function _frVueCommentaires(z, items, rendre){
   z.appendChild(_evlEl('div','font-size:12.5px;color:var(--tx2);margin-bottom:6px','Proposés à partir de la note, des niveaux, des questions sans réponse et de l\'évaluation précédente ; le commentaire 💬 de la saisie s\'ajoute à la fin. Tout est modifiable ; ↻ donne une autre formulation.'));
   const tout=_evlBtn('↺ Tout reproposer','margin-bottom:8px', ()=>{ if(!confirm('Effacer les commentaires écrits à la main sur ces fiches et reprendre les propositions ? (les commentaires 💬 de la saisie restent)')) return;
