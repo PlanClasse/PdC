@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.62';
+const APP_VERSION = 'v11.6.64';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -18015,6 +18015,8 @@ function _impStore(){
 function _impEbep(cls, gid, quoi){
   const base=quoi==='eval'
     ? ((typeof _ebepWithEvalAdapteeForCls==='function') ? _ebepWithEvalAdapteeForCls(cls) : [])
+    : quoi==='doc'    // V11.6.64 — document « EBEP … »
+    ? _ebepAvecFicheForCls(cls)
     : quoi==='amen'   // V11.5.93 — évaluation aménagée
     ? ((typeof _ebepWithEvalAmenageeForCls==='function') ? _ebepWithEvalAmenageeForCls(cls) : [])
     : ((typeof _ebepWithPhotocopiesForCls==='function') ? _ebepWithPhotocopiesForCls(cls) : []);
@@ -18051,6 +18053,24 @@ function _impRappels(cls, sl, gid){
   });
   return out;
 }
+/** V11.6.64 — Document réservé aux élèves EBEP : libellé commençant par « EBEP »
+ *  (« /Doc EBEP Fiche adaptée » dans « Saisir mes cours »). Pure. */
+function _impEstDocEbep(label){ return /^ebep(?![a-z0-9À-ÿ])/i.test(_impLibelle(label)); }
+/** V11.6.64 — Élèves EBEP de la classe : fiche avec catégorie (PAP, PPS…) ou « Photocopies à fournir ». */
+function _ebepAvecFicheForCls(clsCode){
+  if(!S.besoinsEleves || !S.besoinsEleves[clsCode]) return [];
+  const cl=S.cl && S.cl[clsCode], dans=(cl && cl.students) ? new Set(cl.students) : null, out=[];
+  Object.entries(S.besoinsEleves[clsCode]).forEach(([uid, f])=>{
+    if(!f || (dans && !dans.has(uid))) return;
+    if((Array.isArray(f.categories) && f.categories.length) || f.categorie || f.photocopies) out.push(uid);
+  });
+  return out;
+}
+/** V11.6.64 — Exemplaires d'un document pour un public : l'effectif, ou le nombre
+ *  d'élèves EBEP du public pour un document « EBEP … ». */
+function _impEffectifDoc(cls, gid, label){
+  return _impEstDocEbep(label) ? _impEbep(cls, gid, 'doc').length : _impEffectif(cls, gid);
+}
 function _impEffectif(cls, gid){
   if(gid){ const g=S.groupes && S.groupes[gid]; return (g && Array.isArray(g.students)) ? g.students.length : 0; }
   const c=S.cl && S.cl[cls]; return (c && Array.isArray(c.students)) ? c.students.length : 0;
@@ -18084,8 +18104,7 @@ function _impEnregistrerDistribution(cls, slotKey, seance){
   const lv=_sdcNiveau(cls);
   let gid='';
   try{ gid=(typeof getCurrentGrpId==='function') ? (getCurrentGrpId(cls, slotKey)||'') : ''; }catch(e){ gid=''; }
-  const n=_impEffectif(cls, gid);
-  const entries=_impDocsDeSeance(seance.taskRows).map(l=>({doc:_impCle(lv, l), n})).filter(e=>e.doc);
+  const entries=_impDocsDeSeance(seance.taskRows).map(l=>({doc:_impCle(lv, l), n:_impEffectifDoc(cls, gid, l)})).filter(e=>e.doc);   // V11.6.64
   const st=_impStore();
   st.distrib=_impMajLedger(st.distrib, slotKey+'|'+cls+'|'+gid, entries, Date.now());
   _impTuileAt=0; _hmImpCache=null;
@@ -18161,7 +18180,7 @@ function _impCollecte(du, au){
       const gid=_numPublicDuSlot(sl), cle=cls+'|'+gid;
       ds.forEach(l=>{
         const d=doc(lv, l); if(!d || d.prevus.some(p=>p.cle===cle)) return;
-        d.prevus.push({cle, cls, gid, label:_impPublicLibelle(cls, gid), effectif:_impEffectif(cls, gid),
+        d.prevus.push({cle, cls, gid, label:_impPublicLibelle(cls, gid), effectif:_impEffectifDoc(cls, gid, l),
                        dateStr:sl.dateStr, debut:sl.debut||'', slotKey:sl.slotKey});
       });
     });
@@ -18180,7 +18199,7 @@ function _impCollecte(du, au){
         const d=docs[_impCle(lv, l)]; if(!d) return;   // seulement les documents encore d'actualité
         const cle=cls+'|'+gid;
         if(d.servis.some(p=>p.cle===cle)) return;
-        d.servis.push({cle, cls, gid, label:_impPublicLibelle(cls, gid), effectif:_impEffectif(cls, gid), dateStr, slotKey:se.slotKey});
+        d.servis.push({cle, cls, gid, label:_impPublicLibelle(cls, gid), effectif:_impEffectifDoc(cls, gid, l), dateStr, slotKey:se.slotKey});
       });
     });
   });
@@ -18383,7 +18402,7 @@ function _impFormDeclarer(d, cls, gid){
   f.appendChild(_impEl('span', 'imp-decl-t', C+' a reçu « '+d.label+' » (oublié dans « Saisir mes cours ») :'));
   const lab=_impEl('label', 'imp-form-l');
   const inp=_impEl('input', 'imp-num'); inp.type='number'; inp.min='0'; inp.step='1';
-  inp.value=String(_impEffectif(cls, gid)); inp.setAttribute('aria-label', 'Exemplaires distribués');
+  inp.value=String(_impEffectifDoc(cls, gid, d.label)); inp.setAttribute('aria-label', 'Exemplaires distribués');
   lab.appendChild(inp); lab.appendChild(document.createTextNode('exemplaires')); f.appendChild(lab);
   const info=_impEl('span', 'imp-decl-s'); f.appendChild(info);
   const maj=()=>{ const v=Math.max(0, Math.round(Number(inp.value))||0);
@@ -18440,7 +18459,9 @@ function _impLigneGestion(d){
   const row=_impEl('div', 'imp-ligne');
   const g=_impEl('div', 'imp-g'); row.appendChild(g);
   const c1=_impEl('div'); c1.appendChild(_impEl('div', 'imp-doc', d.label));
-  const _ebP=d.prevus.map(p=>({ l:p.label, n:_impEbep(p.cls, p.gid, 'photo').length })).filter(x=>x.n);   // V11.4.49 — demi-groupes compris
+  const _dEbep=_impEstDocEbep(d.label);   // V11.6.64
+  if(_dEbep) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'Document EBEP : imprimé pour les seuls élèves EBEP'));
+  const _ebP=_dEbep ? [] : d.prevus.map(p=>({ l:p.label, n:_impEbep(p.cls, p.gid, 'photo').length })).filter(x=>x.n);   // V11.4.49 — demi-groupes compris
   const ebep=_ebP.reduce((t,x)=>t+x.n, 0);
   if(ebep) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'dont '+ebep+' adapté'+(ebep>1?'s':'')+' (EBEP photocopies'+(_ebP.length>1 ? ' : '+_ebP.map(x=>x.l+' '+x.n).join(' · ') : '')+')'));
   g.appendChild(c1);
@@ -18537,7 +18558,9 @@ function _impCarteJour(c, col){
     const row=_impEl('div', 'imp-ligne'); corps.appendChild(row);
     const g=_impEl('div', 'imp-gj'); row.appendChild(g);
     const c1=_impEl('div'); c1.appendChild(_impEl('div', 'imp-doc', l));
-    if(_adaptes) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'dont '+_adaptes+' adapté'+(_adaptes>1?'s':'')+' (EBEP photocopies)'));   // V11.4.49
+    const _dE=_impEstDocEbep(l), eff=_impEffectifDoc(c.cls, c.gid, l);   // V11.6.64 — document EBEP : élèves EBEP du cours
+    if(_dE){ const u=_impEbep(c.cls, c.gid, 'doc'); c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', u.length ? 'Élèves EBEP : '+u.map(x=>(typeof _traceShortName==='function') ? _traceShortName(x) : x).join(', ') : 'Aucun élève EBEP dans ce cours')); }
+    else if(_adaptes) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'dont '+_adaptes+' adapté'+(_adaptes>1?'s':'')+' (EBEP photocopies)'));   // V11.4.49
     if(d){
       const b=d.bilan, autres=d.prevus.filter(p=>p.cls!==c.cls).slice().sort((x,y)=>(x.dateStr+x.debut).localeCompare(y.dateStr+y.debut)).map(p=>p.label+' '+_homeFormatDate(p.dateStr));
       const s=b.statut==='rouge' ? 'Niveau '+lv+' : '+b.reste+' à imprimer' : b.statut==='ambre' ? 'Niveau '+lv+' : manque '+b.manque : 'Niveau '+lv+' : couvert';
@@ -18651,7 +18674,7 @@ function _impTableEffectifs(classes){
 function _impInfoCoche(cls, slotKey, label){
   const lv=_sdcNiveau(cls), cle=_impCle(lv, label); if(!cle) return '';
   let gid=''; try{ gid=(typeof getCurrentGrpId==='function') ? (getCurrentGrpId(cls, slotKey)||'') : ''; }catch(e){}
-  const n=_impEffectif(cls, gid);
+  const n=_impEffectifDoc(cls, gid, label);   // V11.6.64
   const s=_impStockDoc(cle, slotKey+'|'+cls+'|'+gid);
   if(s===null) return '−'+n+' · aucun stock';
   return '−'+n+' · stock '+Math.max(0,s)+' → '+Math.max(0, s-n);
@@ -34137,9 +34160,11 @@ function _cdtParts(seance, clsCode){
   // il ne va pas au cahier de texte ; un document reçu d'un cours précédent et coché, si.
   if(typeof _docsReellementDistribues==='function') docs=_docsReellementDistribues(docs, seance.taskRows);
   // V11.4.11 — une tâche libre qui n'est qu'un document distribué n'est pas comptée deux fois.
+  // V11.6.63 — seulement une tâche LIBRE : une tâche de la bibliothèque qui porte le nom d'un
+  // document (« Feuille d'exercices n°2 », tâche ET doc de la séance) reste (6e1 du 03/12 : 2 tâches sur 3).
   const _nd=(x)=>String(x||'').replace(/\s+/g,' ').trim().toLowerCase();
   const _puce=(t)=>'• '+t.label+(t.partiel?CDT_SUFFIXE_PARTIEL:'');
-  const _tachesNettes=taches.filter(t=>docs.map(_nd).indexOf(_nd(t.label))<0);
+  const _tachesNettes=taches.filter(t=>!t.libre || docs.map(_nd).indexOf(_nd(t.label))<0);
   // V11.4.26 — cours mixtes : les tâches d'une AUTRE séance du cours vont sous son
   // propre en-tête (« Séance 2 : … », précédé de « CH… » si autre chapitre).
   const _groupes=(typeof _cdtTachesParSeance==='function' && seance.seanId)
@@ -34239,8 +34264,10 @@ function _cdtTachesFaites(taskRows){
     // V11.4.26 — l'étiquette [SEQx-Sy] du modal ne part pas au cahier de texte.
     const lbl=String(tr.label||'').replace(/^\[SEQ[^\]]*\]\s*/i,'').replace(/\s*\(\d+\s*mn\)\s*$/i,'').trim();
     if(!lbl) return;
-    if(tr.stateLabel==='Faite') out.push({label:lbl, partiel:false, key:tr.key});
-    else if(tr.stateLabel==='Commencée / partielle') out.push({label:lbl, partiel:true, key:tr.key});
+    // V11.6.63 — libre : tapée ou ajoutée (free / extra), seule à pouvoir doubler un document distribué.
+    const libre=tr.sourceLabel==='free' || tr.sourceLabel==='extra';
+    if(tr.stateLabel==='Faite') out.push({label:lbl, partiel:false, key:tr.key, libre});
+    else if(tr.stateLabel==='Commencée / partielle') out.push({label:lbl, partiel:true, key:tr.key, libre});
   });
   return out;
 }
@@ -34513,6 +34540,7 @@ function _sdcClasserLigne(raw){
     if(/^eval/.test(cmd)){ const d=dur(rest.replace(/^inter(?:m[ée]diaire)?\s*[:\-–]?\s*/i,'')); const o={type:'eval', label:d.label, duree:d.duree};
       if(/^evalinter/.test(cmd) || /^inter(?:m[ée]diaire)?\b/i.test(rest)) o.inter=true;   // V11.6.35
       return o; }
+    if(/^doc[-_]?ebep$/.test(cmd)) return {type:'doc', label:('EBEP '+rest).trim()};   // V11.6.64
     if(/^doc/.test(cmd))  return {type:'doc', label:rest};
     if(/^res/.test(cmd))  return {type:'res', label:rest};
     if(cmd==='taf' || /^travail/.test(cmd)) return {type:'taf', label:rest};
@@ -34568,8 +34596,10 @@ function _sdcInterpreter(text, prog){
       if(sean){
         const lier=(liste, pris)=>{
           let best=-1, score=0;
+          const _eb=(x)=>/^\s*ebep(?![a-z0-9À-ÿ])/i.test(String(x||''));   // V11.6.64
           (Array.isArray(liste)?liste:[]).forEach((l,k)=>{
             if(pris.has(k)) return;
+            if(it.type==='doc' && _eb(l)!==_eb(it.label)) return;
             const p=_sdcProximite(it.label, l);
             if(p>score){ score=p; best=k; }
           });
@@ -36149,7 +36179,7 @@ function _sdcZoneCompleter(parent, cls, slotKey, texteCours){
   ta.placeholder='/Eval Schéma fonctionnel - 30 min\n/Doc Fiche élève 2\n/TAF Terminer la p. 3';
   z.appendChild(ta);
   const bas=_sdcEl('div','sdc-pref'); z.appendChild(bas);
-  ['/Eval','/Doc','/TAF'].forEach(p=>{
+  ['/Eval','/Doc','/Doc EBEP','/TAF'].forEach(p=>{   // V11.6.64
     const b=_sdcEl('button','sdc-chip',p); b.type='button';
     b.onmousedown=(e)=>e.preventDefault();
     b.onclick=()=>{ const r=_sdcInsererPrefixe(ta.value, ta.selectionStart, p); ta.value=r.text; ta.focus(); ta.setSelectionRange(r.pos, r.pos); };
@@ -36801,8 +36831,9 @@ function _sdcRendre(){
   }
   const pref=_sdcEl('div','sdc-pref'); colG.appendChild(pref);
   pref.appendChild(_sdcEl('span','sdc-pref-l','Insérer'));
-  ['/SEQ','/Séance','/Doc','/Res','/TAF','/Eval','- 15 min'].forEach(p=>{
+  ['/SEQ','/Séance','/Doc','/Doc EBEP','/Res','/TAF','/Eval','- 15 min'].forEach(p=>{   // V11.6.64 — /Doc EBEP
     const b=_sdcEl('button','sdc-chip',p); b.type='button'; b.disabled=lectureSeule;
+    if(p==='/Doc EBEP') b.title='Document pour les seuls élèves EBEP : Impressions en compte autant d’exemplaires que d’élèves EBEP du cours';
     b.onmousedown=(e)=>e.preventDefault();
     b.onclick=()=>{ if(ta.readOnly) return; const r=_sdcInsererPrefixe(ta.value, ta.selectionStart, p); ta.value=r.text; ta.focus(); ta.setSelectionRange(r.pos, r.pos); maj(true); };
     pref.appendChild(b);
