@@ -3562,8 +3562,8 @@ body:has(#sdc-bg) #font-ctrl{display:none}
 .cdt-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 14px;background:var(--sur);border-bottom:1px solid var(--brd);flex-shrink:0}
 .cdt-nav{width:31px;height:31px;border:1px solid var(--brd);background:var(--sur);color:var(--tx2);border-radius:var(--r1);cursor:pointer;font-size:13px;line-height:1;flex-shrink:0;font-family:inherit}
 .cdt-nav:hover{background:var(--sur2);color:var(--tx)}
-.cdt-date{font-size:17px;font-weight:800;flex:1;min-width:150px;letter-spacing:-.01em;color:var(--tx)}
-.cdt-count{font-size:11px;font-weight:600;color:var(--tx3);white-space:nowrap}
+.cdt-date{font-size:17px;font-weight:800;flex:0 1 auto;letter-spacing:-.01em;color:var(--tx)}
+.cdt-count{margin-left:auto;font-size:11px;font-weight:600;color:var(--tx3);white-space:nowrap}
 .cdt-body{padding:12px 14px 18px;overflow-y:auto}
 .cdt-sec{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--tx3);margin:0 0 7px 2px}
 /* V11.3.41 — deux colonnes : matin | après-midi. Repli en une colonne sous 1000px. */
@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.65';
+const APP_VERSION = 'v11.6.66';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -34426,6 +34426,9 @@ function _cdtCoursDuJour(dateStr){
       const d=new Date(ev.start);
       const hh=(typeof formatHHMM==='function')?formatHHMM(d)
         :(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'));
+      // V11.6.66 — cours annulé par une absence déclarée (demi-journée comprise) ou un
+      // override d'annulation de l'EDT : resolveDay ne le marque pas cancelled → on l'écarte ici.
+      if(typeof isSlotCancelled==='function' && isSlotCancelled(dateStr, hh, cls)) return;
       const slotKey=dateStr+'_'+hh;
       let seance=null;
       if(cls && typeof readAllSeancesForClass==='function'){
