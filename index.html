@@ -4956,7 +4956,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.64';
+const APP_VERSION = 'v11.6.65';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -18015,8 +18015,6 @@ function _impStore(){
 function _impEbep(cls, gid, quoi){
   const base=quoi==='eval'
     ? ((typeof _ebepWithEvalAdapteeForCls==='function') ? _ebepWithEvalAdapteeForCls(cls) : [])
-    : quoi==='doc'    // V11.6.64 — document « EBEP … »
-    ? _ebepAvecFicheForCls(cls)
     : quoi==='amen'   // V11.5.93 — évaluation aménagée
     ? ((typeof _ebepWithEvalAmenageeForCls==='function') ? _ebepWithEvalAmenageeForCls(cls) : [])
     : ((typeof _ebepWithPhotocopiesForCls==='function') ? _ebepWithPhotocopiesForCls(cls) : []);
@@ -18056,20 +18054,11 @@ function _impRappels(cls, sl, gid){
 /** V11.6.64 — Document réservé aux élèves EBEP : libellé commençant par « EBEP »
  *  (« /Doc EBEP Fiche adaptée » dans « Saisir mes cours »). Pure. */
 function _impEstDocEbep(label){ return /^ebep(?![a-z0-9À-ÿ])/i.test(_impLibelle(label)); }
-/** V11.6.64 — Élèves EBEP de la classe : fiche avec catégorie (PAP, PPS…) ou « Photocopies à fournir ». */
-function _ebepAvecFicheForCls(clsCode){
-  if(!S.besoinsEleves || !S.besoinsEleves[clsCode]) return [];
-  const cl=S.cl && S.cl[clsCode], dans=(cl && cl.students) ? new Set(cl.students) : null, out=[];
-  Object.entries(S.besoinsEleves[clsCode]).forEach(([uid, f])=>{
-    if(!f || (dans && !dans.has(uid))) return;
-    if((Array.isArray(f.categories) && f.categories.length) || f.categorie || f.photocopies) out.push(uid);
-  });
-  return out;
-}
-/** V11.6.64 — Exemplaires d'un document pour un public : l'effectif, ou le nombre
- *  d'élèves EBEP du public pour un document « EBEP … ». */
+/** V11.6.64 — Exemplaires d'un document pour un public : l'effectif, ou, pour un document
+ *  « EBEP … », le nombre d'élèves du public dont la fiche a « Photocopies à fournir »
+ *  (EBEP ou non ; v11.6.65 — demande du 17/12). */
 function _impEffectifDoc(cls, gid, label){
-  return _impEstDocEbep(label) ? _impEbep(cls, gid, 'doc').length : _impEffectif(cls, gid);
+  return _impEstDocEbep(label) ? _impEbep(cls, gid, 'photo').length : _impEffectif(cls, gid);
 }
 function _impEffectif(cls, gid){
   if(gid){ const g=S.groupes && S.groupes[gid]; return (g && Array.isArray(g.students)) ? g.students.length : 0; }
@@ -18460,7 +18449,7 @@ function _impLigneGestion(d){
   const g=_impEl('div', 'imp-g'); row.appendChild(g);
   const c1=_impEl('div'); c1.appendChild(_impEl('div', 'imp-doc', d.label));
   const _dEbep=_impEstDocEbep(d.label);   // V11.6.64
-  if(_dEbep) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'Document EBEP : imprimé pour les seuls élèves EBEP'));
+  if(_dEbep) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'Document EBEP : imprimé pour les seuls élèves « Photocopies à fournir »'));
   const _ebP=_dEbep ? [] : d.prevus.map(p=>({ l:p.label, n:_impEbep(p.cls, p.gid, 'photo').length })).filter(x=>x.n);   // V11.4.49 — demi-groupes compris
   const ebep=_ebP.reduce((t,x)=>t+x.n, 0);
   if(ebep) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'dont '+ebep+' adapté'+(ebep>1?'s':'')+' (EBEP photocopies'+(_ebP.length>1 ? ' : '+_ebP.map(x=>x.l+' '+x.n).join(' · ') : '')+')'));
@@ -18559,7 +18548,7 @@ function _impCarteJour(c, col){
     const g=_impEl('div', 'imp-gj'); row.appendChild(g);
     const c1=_impEl('div'); c1.appendChild(_impEl('div', 'imp-doc', l));
     const _dE=_impEstDocEbep(l), eff=_impEffectifDoc(c.cls, c.gid, l);   // V11.6.64 — document EBEP : élèves EBEP du cours
-    if(_dE){ const u=_impEbep(c.cls, c.gid, 'doc'); c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', u.length ? 'Élèves EBEP : '+u.map(x=>(typeof _traceShortName==='function') ? _traceShortName(x) : x).join(', ') : 'Aucun élève EBEP dans ce cours')); }
+    if(_dE){ const u=_impEbep(c.cls, c.gid, 'photo'); c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', u.length ? 'Photocopies à fournir : '+u.map(x=>(typeof _traceShortName==='function') ? _traceShortName(x) : x).join(', ') : 'Aucun élève « Photocopies à fournir » dans ce cours')); }
     else if(_adaptes) c1.appendChild(_impEl('div', 'imp-doc-s imp-ebep', 'dont '+_adaptes+' adapté'+(_adaptes>1?'s':'')+' (EBEP photocopies)'));   // V11.4.49
     if(d){
       const b=d.bilan, autres=d.prevus.filter(p=>p.cls!==c.cls).slice().sort((x,y)=>(x.dateStr+x.debut).localeCompare(y.dateStr+y.debut)).map(p=>p.label+' '+_homeFormatDate(p.dateStr));
@@ -36833,7 +36822,7 @@ function _sdcRendre(){
   pref.appendChild(_sdcEl('span','sdc-pref-l','Insérer'));
   ['/SEQ','/Séance','/Doc','/Doc EBEP','/Res','/TAF','/Eval','- 15 min'].forEach(p=>{   // V11.6.64 — /Doc EBEP
     const b=_sdcEl('button','sdc-chip',p); b.type='button'; b.disabled=lectureSeule;
-    if(p==='/Doc EBEP') b.title='Document pour les seuls élèves EBEP : Impressions en compte autant d’exemplaires que d’élèves EBEP du cours';
+    if(p==='/Doc EBEP') b.title='Document EBEP : Impressions en compte autant d’exemplaires que d’élèves du cours avec « Photocopies à fournir » coché';
     b.onmousedown=(e)=>e.preventDefault();
     b.onclick=()=>{ if(ta.readOnly) return; const r=_sdcInsererPrefixe(ta.value, ta.selectionStart, p); ta.value=r.text; ta.focus(); ta.setSelectionRange(r.pos, r.pos); maj(true); };
     pref.appendChild(b);
