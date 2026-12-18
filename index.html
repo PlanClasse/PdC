@@ -201,6 +201,16 @@ body.th-noel-plan.th-neige-off #cls-area.flipped::before{animation:none}
 body.th-noel-plan #cls-area.flipped .tableau::after{transform:translateX(-50%) rotate(180deg)}
 body.th-noel-plan #cls-area.flipped .ilot-frame::before,body.th-noel-plan #cls-area.flipped .seat::before{top:auto;bottom:-7px;transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){#menu.th-noel .th-noel-ciel,body.th-noel-plan #cls-area::before{animation:none}}
+/* V11.6.67 — Père Noël du dernier jour de classe : traîneau qui traverse l'écran (au-dessus de tout, ne capte pas la souris) */
+.noel-traineau{position:fixed;left:0;z-index:2147483000;pointer-events:none;user-select:none;white-space:nowrap;font-size:46px;line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35));will-change:transform}
+.noel-traineau .nt-trace{font-size:22px;opacity:.85;margin-left:4px}
+.noel-traineau .nt-bulle{position:absolute;right:-6px;top:-30px;background:#fff;color:#B91C1C;font:700 15px Georgia,serif;padding:3px 9px;border-radius:12px;border:2px solid #B91C1C}
+#th-noel-cpt.nt-clic{cursor:pointer}
+/* V11.6.67 — le tableau des dispositions « plan universel » (.layout-board) reçoit aussi la guirlande et le message */
+body.th-noel-plan #cls-area .layout-board{background:#14532D!important;opacity:1;border:2px solid #FDE68A;position:relative;overflow:visible;margin-bottom:46px}
+body.th-noel-plan #cls-area .layout-board::before{content:'';position:absolute;left:0;right:0;top:-9px;height:14px;pointer-events:none;background:radial-gradient(circle at 10px 9px,#EF4444 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x,radial-gradient(circle at 30px 9px,#FDE047 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x,radial-gradient(circle at 20px 11px,#22C55E 0 3.5px,transparent 4px) 0 0/40px 14px repeat-x}
+body.th-noel-plan #cls-area .layout-board::after{content:var(--noel-msg,'✨ Joyeuses fêtes ! ✨');position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);font:700 20px Georgia,serif;color:#FDE68A;letter-spacing:0;text-transform:none;white-space:nowrap;text-shadow:0 2px 4px rgba(0,0,0,.4);pointer-events:none}
+body.th-noel-plan #cls-area.flipped .layout-board::after{transform:translateX(-50%) rotate(180deg)}
 #menu .th-boule{position:absolute;top:100%;pointer-events:none;z-index:4;transform:none!important;display:flex;flex-direction:column;align-items:center;filter:none}
 #menu .th-boule i{display:block;width:1px;background:rgba(0,0,0,.35)}
 #menu .th-boule b{display:block;border-radius:50%;box-shadow:inset -3px -3px 5px rgba(0,0,0,.25),inset 2px 2px 3px rgba(255,255,255,.6)}
@@ -4956,7 +4966,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.66';
+const APP_VERSION = 'v11.6.67';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -20453,6 +20463,51 @@ function _noelJoursAvantVacances(today, vacs){
   for(; d<fin; d.setUTCDate(d.getUTCDate()+1)){ const w=d.getUTCDay(); if(w>=1 && w<=5 && !fer.has(d.toISOString().slice(0,10))) n++; }
   return {n, nom:nx.label||'vacances'};
 }
+/** V11.6.67 — vrai le dernier jour de classe avant des vacances (un seul jour de classe restant,
+ *  aujourd'hui compris, et aujourd'hui est un jour de classe : lundi → vendredi hors férié). Pure. */
+function _noelDernierJour(today, vacs){
+  const t=String(today||'').slice(0,10); if(!/^\d{4}-\d\d-\d\d$/.test(t)) return false;
+  const w=new Date(t+'T00:00:00Z').getUTCDay(); if(w<1 || w>5) return false;
+  const r=_noelJoursAvantVacances(t, vacs);
+  return !!(r && !r.enCours && r.n===1);
+}
+/** V11.6.67 — délai avant le prochain passage : 3 à 7 minutes, au hasard (alea dans [0,1)). Pure. */
+function _noelDelaiPassage(alea){ const a=Math.min(Math.max(Number(alea)||0,0),0.999999); return Math.round((180+a*240)*1000); }
+let _noelTraineauTimer=null;
+/** V11.6.67 — conditions d'un passage : thème Noël affiché, dernier jour de classe, page visible. */
+function _noelPassageAutorise(){
+  try{
+    if(_themeAccueilEffectif(_themeAccueilChoix(), _appToday())!=='noel') return false;
+    if(!_noelDernierJour(_appToday(), (S.edt && S.edt.vacances)||[])) return false;
+    return document.visibilityState!=='hidden';
+  }catch(e){ return false; }
+}
+/** V11.6.67 — programme le prochain passage (un seul minuteur à la fois). */
+function _noelTraineauPlanifier(){
+  if(_noelTraineauTimer) clearTimeout(_noelTraineauTimer);
+  _noelTraineauTimer=setTimeout(()=>{ _noelTraineauTimer=null; if(_noelPassageAutorise()) _noelTraineauPasser(); _noelTraineauPlanifier(); }, _noelDelaiPassage(Math.random()));
+}
+/** V11.6.67 — un passage du traîneau de droite à gauche (createElement, Web Animations, ~10 s). */
+function _noelTraineauPasser(){
+  if(document.querySelector('.noel-traineau')) return;
+  const el=document.createElement('div'); el.className='noel-traineau'; el.setAttribute('aria-hidden','true');
+  const att=document.createElement('span'); att.textContent='🦌🦌🦌🛷🎅'; el.appendChild(att);
+  const tr=document.createElement('span'); tr.className='nt-trace'; tr.textContent='✨ ✨ ✨'; el.appendChild(tr);
+  const bu=document.createElement('span'); bu.className='nt-bulle'; bu.textContent='Ho ho ho !'; el.appendChild(bu);
+  const vh=window.innerHeight||800, vw=window.innerWidth||1200;
+  el.style.top=Math.round(vh*(0.08+Math.random()*0.42))+'px';
+  document.body.appendChild(el);
+  const w=el.offsetWidth||320;
+  const fin=()=>{ try{ el.remove(); }catch(e){} };
+  if(!el.animate){ setTimeout(fin, 10000); return; }
+  const a=el.animate([
+    {transform:'translate('+vw+'px,0) rotate(-4deg)'},
+    {transform:'translate('+Math.round(vw*0.66-w/2)+'px,-26px) rotate(3deg)', offset:.33},
+    {transform:'translate('+Math.round(vw*0.33-w/2)+'px,18px) rotate(-3deg)', offset:.66},
+    {transform:'translate('+(-w-40)+'px,-30px) rotate(4deg)'}
+  ], {duration:10000, easing:'linear'});
+  a.onfinish=fin;
+}
 /** V11.6.55 — texte du compte à rebours de l'accueil (thème Noël). Pure. */
 function _noelCptTexte(r){
   if(!r) return '';
@@ -20489,6 +20544,7 @@ function _noelBandeau(h, th){
       const b=document.createElement('b'); b.textContent=String(r.n); c.appendChild(b);
       c.appendChild(document.createTextNode(' jours de classe'));
     } else c.appendChild(document.createTextNode(txt));
+    if(r && !r.enCours && r.n===1){ c.classList.add('nt-clic'); c.title='Faire passer le père Noël'; c.onclick=_noelTraineauPasser; }   // V11.6.67
     btns.insertBefore(c, btns.firstChild);
   }
   const nb=document.createElement('button'); nb.type='button'; nb.id='th-noel-neige';
@@ -27212,6 +27268,7 @@ function renderContraintesForCls(pane, clsCode, clsSel){
 
 function renderMenu(){
   try{ _themeAccueilAppliquer(); }catch(e){ console.warn('[theme]', e); }   // V11.5.1
+  try{ _noelTraineauPlanifier(); }catch(e){ console.warn('[theme] traineau', e); }   // V11.6.67
   const g=document.getElementById('m-grid'); g.innerHTML='';
   LEVELS.forEach(lv=>{
     const on=S.en[lv];
