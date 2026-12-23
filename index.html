@@ -243,7 +243,15 @@ body.th-noel-plan #cls-area.flipped .layout-board::after{transform:translateX(-5
 .maj-ap-b{font-size:12px;padding:5px 10px}
 .maj-ap-s{font-size:11.5px;color:var(--tx2)}
 /* V11.6.68 — « Signaler, proposer » */
-.sig{display:flex;flex-direction:column;gap:12px;text-align:left}
+.sig{display:flex;flex-direction:column;gap:12px;text-align:left;position:relative}
+.sig-att{position:absolute;inset:-6px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--sur);opacity:.96;font-size:15px;font-weight:600;color:var(--tx)}
+.sig-sab{font-size:46px;line-height:1;animation:sigSab 1.8s ease-in-out infinite}
+@keyframes sigSab{0%,35%{transform:rotate(0)}65%,100%{transform:rotate(180deg)}}
+@media (prefers-reduced-motion:reduce){.sig-sab{animation:none}}
+.sig-res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:13.5px;line-height:1.5;color:var(--tx)}
+.sig-res>:nth-child(odd){color:var(--tx2)}
+.sig-res .sig-txt{white-space:pre-wrap;overflow-wrap:anywhere;max-height:38vh;overflow-y:auto;background:var(--bg);border:1px solid var(--brd);border-radius:var(--r2);padding:8px 10px}
+.sig-fin{cursor:pointer}
 .sig-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .sig-type{min-height:42px;border-radius:var(--r2);border:1.5px solid var(--brd);background:var(--sur);color:var(--tx);font:600 13.5px 'DM Sans',sans-serif;cursor:pointer}
 .sig-type.act{border-color:var(--acc);background:var(--acc-l);color:var(--acc)}
@@ -4989,7 +4997,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.69';
+const APP_VERSION = 'v11.6.70';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -54846,6 +54854,21 @@ async function _sigCopier(t){
   const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
   let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
 }
+/** V11.6.70 — résumé affiché après l'envoi. Fermeture : bouton, ou clic n'importe où. */
+function _sigResume(ch, ticket){
+  showModal('✅ Message envoyé', '', null, true);   // information : « Fermer » + clic extérieur
+  const mbg=document.getElementById('mbg'); if(mbg) mbg.style.zIndex='8900';
+  const modal=document.querySelector('#mbg .modal'); if(modal) modal.style.width='540px';
+  const ex=document.getElementById('modal-extra'); if(!ex) return;
+  const E=(cls,txt)=>{ const e=document.createElement('div'); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  const ty=_SIG_TYPES.find(x=>x.id===ch.type)||_SIG_TYPES[0], root=E('sig sig-fin'), g=E('sig-res');
+  const L=[['Numéro', String(ticket)], ['Type', ty.ic+' '+ty.nom], ['Écran', ch.ecran], ['Message', ch.desc, 'sig-txt'], ['Réponse à', ch.email]];
+  if(ch.version) L.push(['Joint', ch.version+' · '+ch.nav+' · '+ch.aff]);
+  L.forEach(x=>{ g.appendChild(E('',x[0])); g.appendChild(E(x[2]||'',x[1])); });
+  root.appendChild(g);
+  root.onclick=()=>{ let sel=''; try{ sel=String(window.getSelection()||''); }catch(e){} if(!sel) closeModal(); };   // sauf si on sélectionne du texte
+  ex.appendChild(root);
+}
 function openSignaler(){
   const ecran=_sigEcranCourant();
   showModal('💬 Signaler, proposer', '', null, false);
@@ -54918,17 +54941,21 @@ function openSignaler(){
   };
   const envoyer=async ()=>{
     const email=em.value.trim();
-    env.disabled=true; env.textContent='Envoi…'; dire('','');
+    dire('','');
+    // Sablier par-dessus la fenêtre jusqu'à la réponse ; le formulaire est figé.
+    const fige=[...root.children]; fige.forEach(x=>{ x.inert=true; });
+    const att=E('div','sig-att'); att.setAttribute('role','status'); const sab=E('div','sig-sab','⏳'); sab.setAttribute('aria-hidden','true'); att.appendChild(sab); att.appendChild(E('div','','Envoi en cours…')); root.appendChild(att);
     const reste=3200-(Date.now()-ouvert); if(reste>0) await new Promise(r=>setTimeout(r, reste));   // le relais ignore les envois de moins de 3 s
-    const r=await _sigEnvoyer(_sigCharge(b, inf, email, Date.now()-ouvert, pi.value));
-    env.disabled=false; env.textContent='Envoyer';
+    const ch=_sigCharge(b, inf, email, Date.now()-ouvert, pi.value), r=await _sigEnvoyer(ch);
+    att.remove(); fige.forEach(x=>{ x.inert=false; });
+    const g0=document.getElementById('mbg'), visible=root.isConnected && !!g0 && g0.classList.contains('open');   // fermée (Échap) pendant l'envoi ?
     if(r.ok){
       try{ localStorage.setItem(SIG_EMAIL_CLE, email); }catch(e){}
       if(_sigBrouillon===b) _sigBrouillon=null;
-      root.querySelectorAll('textarea,select,input,.sig-type').forEach(x=>{ x.disabled=true; }); env.remove(); autre.remove();
-      fini('✓ Message envoyé (n° '+r.ticket+'). La réponse arrivera à '+email+'.');
+      if(visible) _sigResume(ch, r.ticket); else try{ showDropToast('✅ Message envoyé (n° '+r.ticket+')'); }catch(e){}
       return;
     }
+    if(!visible){ try{ showDropToast('⚠ Message non envoyé : rouvrez « Signaler, proposer », il est gardé'); }catch(e){} return; }
     dire('al','⚠ '+r.erreur+' Votre message n’est pas perdu : passez par votre messagerie.');
     const g=E('div','sig-rg'); g.appendChild(bouton('bs','📋 Copier',()=>verifier(copier))); g.appendChild(bouton('bp','✉️ Ma messagerie',()=>verifier(preparer)));
     msg.appendChild(g); msg.scrollIntoView({block:'nearest'});
@@ -54948,10 +54975,11 @@ function openSignaler(){
 function showAboutModal(){
   if(typeof showModal!=='function') return;
   showModal('À propos de PlanClasse', '', null, true);
+  { const m=document.querySelector('#mbg .modal'); if(m) m.style.width='780px'; }   // V11.6.70 — plus large (max-width 95vw)
   const ex=document.getElementById('modal-extra'); if(!ex) return;
   const mb=document.getElementById('mb'); if(mb) mb.textContent='';
   ex.innerHTML='';
-  const root=document.createElement('div'); root.style.cssText='text-align:left;max-width:560px';
+  const root=document.createElement('div'); root.style.cssText='text-align:left';
 
   const tag=document.createElement('div');
   tag.style.cssText='font-size:12.5px;color:var(--tx2);line-height:1.55;margin-bottom:4px';
