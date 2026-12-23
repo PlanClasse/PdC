@@ -242,6 +242,26 @@ body.th-noel-plan #cls-area.flipped .layout-board::after{transform:translateX(-5
 .maj-ap{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}
 .maj-ap-b{font-size:12px;padding:5px 10px}
 .maj-ap-s{font-size:11.5px;color:var(--tx2)}
+/* V11.6.68 — « Signaler, proposer » */
+.sig{display:flex;flex-direction:column;gap:12px;text-align:left}
+.sig-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sig-type{min-height:42px;border-radius:var(--r2);border:1.5px solid var(--brd);background:var(--sur);color:var(--tx);font:600 13.5px 'DM Sans',sans-serif;cursor:pointer}
+.sig-type.act{border-color:var(--acc);background:var(--acc-l);color:var(--acc)}
+.sig-ch{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--tx)}
+.sig-ch select,.sig-ch textarea{border:1.5px solid var(--brd2);border-radius:var(--r2);background:var(--sur);color:var(--tx);font:14px/1.5 'DM Sans',sans-serif;box-sizing:border-box;width:100%}
+.sig-ch select{min-height:42px;padding:0 10px}
+.sig-ch textarea{height:120px;padding:9px 10px;resize:vertical}
+.sig-aide{font-size:12px;color:var(--tx2);margin-top:-6px}
+.sig-infos{display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 11px;box-sizing:border-box;background:var(--bg);border:1px solid var(--brd);border-radius:var(--r2);font-size:12.5px;color:var(--tx);cursor:pointer}
+.sig-infos input{width:17px;height:17px;flex-shrink:0;accent-color:var(--acc)}
+.sig-msg{border-radius:var(--r2);padding:9px 11px;font-size:13px;font-weight:600;line-height:1.45}
+.sig-msg:empty{display:none}
+.sig-msg.ok{background:var(--acc-l);color:var(--acc)}
+.sig-msg.al{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E}
+.sig-rg{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.sig-rg button{min-height:42px;padding:0 14px;font-size:13.5px;font-weight:600}
+.sig-msg .sig-rg{margin-top:9px}
+.sig-msg .bs{background:var(--sur);color:var(--tx)}
 .maj-encours{min-width:min(420px,calc(100vw - 20px));flex-direction:column;align-items:stretch;gap:6px;padding:10px 14px}
 .maj-barre{height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden}
 .maj-barre-p{height:100%;width:0;background:#fff;border-radius:3px;transition:width .2s}
@@ -4966,7 +4986,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.67';
+const APP_VERSION = 'v11.6.68';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -21129,6 +21149,10 @@ const _PAL_OUTILS_COURS = [
    sub:'Ouvre la page d’animations : base, EDT, plans, séance, évaluation…',
    kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
    run:()=>{ openAideAnimee(); }},   // V11.6.21
+  {id:'act-signaler', icon:'💬', label:'Signaler un problème, proposer une idée',
+   sub:'Prépare un e-mail que vous relisez avant de l’envoyer',
+   kw:'signaler signalement bug bogue erreur probleme panne besoin idee proposer proposition suggestion demande question contact contacter message aide ticket',
+   run:()=>{ openSignaler(); }},   // V11.6.68
   {id:'act-bilan-classe', icon:'📊', label:'Bilan de la classe',
    sub:'Cours effectués et à venir (jour par jour), progression, résultats, vie de classe — ou tapez le nom d’une classe (3E5)',
    kw:'bilan classe avancement cours restants effectues indicateurs resultats progression jusqu date periode trimestre semestre',
@@ -31800,7 +31824,7 @@ function _modalInstaller(mbg){
 function _modalReinit(){
   const mbg=document.getElementById('mbg'); if(!mbg) return;
   _modalInstaller(mbg);
-  delete mbg.dataset.clicExt;
+  delete mbg.dataset.clicExt; mbg.style.zIndex='';   // V11.6.68 — rang par défaut (cf. openSignaler)
   const f=mbg.querySelector('.modal-acts .bs'); if(f){ f.textContent='Annuler'; f.style.display=''; }
   const mok=document.getElementById('mok');
   if(mok){ mok.classList.remove('mok-suppr'); ['background','color','opacity','cursor'].forEach(k=>{ mok.style[k]=''; }); }
@@ -54679,6 +54703,192 @@ function _diagNode(){
   return det;
 }
 
+/* ══ V11.6.68 — « SIGNALER, PROPOSER » ══
+   Demande du 23/12 (maquette validée). Accès : Ctrl+K et À propos, rien dans ⋯ Plus.
+   L'application n'envoie RIEN : elle prépare un e-mail, relu et envoyé par l'utilisateur
+   depuis sa messagerie. L'adresse ouvre un ticket confidentiel (Service Desk, La Forge).
+   Aucune donnée de classe jointe ; un nom d'élève écrit dans le texte est repéré sur
+   place avant l'envoi. */
+const _SIG_TYPES=[
+  {id:'pb',   ic:'🐞', nom:'Problème', q:'Que se passe-t-il ?',          ex:'Ce que j’ai fait, ce qui s’est passé'},
+  {id:'idee', ic:'💡', nom:'Besoin',   q:'De quoi avez-vous besoin ?',   ex:'Ce que j’aimerais pouvoir faire'},
+  {id:'qu',   ic:'❓', nom:'Question', q:'Quelle est votre question ?',  ex:'Comment faire pour…'}
+];
+const _SIG_ECRANS=['Accueil','Plan de classe','Emploi du temps','Saisir mes cours','Séance','Cahier de texte','Évaluations','Progression','Suivi des élèves','Suivi des cahiers','Compétences','EBEP','Groupes','Impressions','Réunions','Espace prof','Sauvegardes et synchronisation','Paramètres','Autre'];
+// Mots courants qui sont aussi des prénoms : en minuscules, on ne les signale pas.
+const _SIG_HOMONYMES='rose pierre olive marine marin jade prune ange aime aimee desire desiree noel lune victoire juste constant constance iris ambre violette capucine avril cerise flore fleur colombe perle melodie harmonie esperance prudence grace blanche claire clair france romane romain lorraine reine celeste angelique modeste parfait soleil eden aurore clement clemence saison alma lilas anis cassis';
+// Mots de début de phrase ou de l'interface qui peuvent aussi être des noms de famille.
+const _SIG_COURANTS='les des une dans avec pour quand que qui elle ils elles mon mes son ses nos vos lui pas par sur sous mais donc car ben von van del dos plan classe cours page seance bouton bonjour merci depuis lors apres avant';
+let _sigBrouillon=null;
+
+/** Mot ramené en minuscules sans accents. Pure. */
+function _sigNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
+/** Adresse des tickets, reconstituée au clic (jamais en clair dans le fichier). Pure. */
+function _sigAdresse(){
+  return [['forge-apps','guichet','planclass-pdc-26844-issue-'].join('+'), ['phm','education','gouv','fr'].join('.')].join(String.fromCharCode(64));
+}
+/** Dictionnaire des élèves : {pre:Set, nom:Set, ini:{prénom:Set}}. Pure. */
+function _sigDico(studentData, nickNames){
+  const pre=new Set(), nom=new Set(), ini={};
+  const mots=(t)=>{ const b=_sigNorm(t).split(/[^a-z\-]+/).filter(Boolean), o=[]; b.forEach(m=>{ o.push(m); if(m.indexOf('-')>=0) o.push(...m.split('-')); }); return o.filter(m=>m.length>=3); };
+  Object.values(studentData||{}).forEach(e=>{
+    if(!e) return;
+    const p=(e.prenoms||[]), n=(e.noms||[]);
+    const i=n.map(x=>_sigNorm(x).charAt(0)).join('');
+    p.forEach(x=>mots(x).forEach(m=>{ pre.add(m); if(i){ (ini[m]=ini[m]||new Set()).add(i); } }));
+    n.forEach(x=>mots(x).forEach(m=>nom.add(m)));
+  });
+  Object.values(nickNames||{}).forEach(v=>{ if(typeof v==='string') mots(v).forEach(m=>pre.add(m)); });
+  return {pre, nom, ini};
+}
+/** Noms d'élèves repérés dans un texte : [{i, f, mot}] (voisins réunis). Pure.
+ *  Avec une majuscule : prénom ou nom. En minuscules : prénom d'au moins 4 lettres
+ *  qui n'est pas un mot courant. */
+function _sigNomsDans(texte, dico){
+  const t=String(texte||''), out=[]; if(!dico) return out;
+  const hom=new Set(_SIG_HOMONYMES.split(' ')), cour=new Set(_SIG_COURANTS.split(' '));
+  const re=/\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/gu; let m;
+  while((m=re.exec(t))){
+    const w=m[0], n=_sigNorm(w), maj=/^\p{Lu}/u.test(w), av=out[out.length-1];
+    const colle=!!av && /^[ \u00a0]+$/.test(t.slice(av.f, m.index));
+    const seg=n.split('-').filter(x=>x.length>=3);
+    const dans=(set)=>set.has(n) || (seg.length>1 && seg.every(x=>set.has(x)));
+    let oui=false;
+    if(!cour.has(n)) oui = maj ? (dans(dico.pre)||dans(dico.nom)) : (n.length>=4 && !hom.has(n) && dans(dico.pre));
+    if(!oui && colle && dans(dico.nom) && !cour.has(n)) oui=true;                       // « lucas dupont »
+    let f=m.index+w.length;
+    if(!oui && colle && /^\p{Lu}{1,3}$/u.test(w) && dico.ini[_sigNorm(av.mot.split(/\s+/)[0])] && dico.ini[_sigNorm(av.mot.split(/\s+/)[0])].has(n)){ oui=true; if(t.charAt(f)==='.') f++; }   // « Lucas D. »
+    if(!oui) continue;
+    if(colle){ av.f=f; av.mot=t.slice(av.i, f); } else out.push({i:m.index, f, mot:t.slice(m.index, f)});
+  }
+  return out;
+}
+/** Remplace les noms repérés par « un élève ». Pure. */
+function _sigAnonymiser(texte, noms){
+  let t=String(texte||'');
+  (noms||[]).slice().sort((a,b)=>b.i-a.i).forEach(x=>{
+    let av=t.slice(0, x.i); const debut=/(^|[.!?\n]\s*)$/.test(av);
+    if(/(^|[^\p{L}])de $/iu.test(av)) av=av.slice(0,-2)+'’'; else if(/(^|[^\p{L}])que $/iu.test(av)) av=av.slice(0,-2)+'’';
+    t=av+(debut?'Un élève':'un élève')+t.slice(x.f);
+  });
+  return t;
+}
+/** « Chrome 143, Windows » d'après l'identité du navigateur. Pure. */
+function _sigNavigateur(ua, tactile){
+  const u=String(ua||''), v=(r)=>{ const m=u.match(r); return m?m[1]:''; };
+  const nav=/Edg(?:A|iOS)?\/(\d+)/.test(u) ? 'Edge '+v(/Edg(?:A|iOS)?\/(\d+)/)
+    : /(?:Firefox|FxiOS)\/(\d+)/.test(u) ? 'Firefox '+v(/(?:Firefox|FxiOS)\/(\d+)/)
+    : /(?:Chrome|CriOS)\/(\d+)/.test(u) ? 'Chrome '+v(/(?:Chrome|CriOS)\/(\d+)/)
+    : /Version\/(\d+).*Safari/.test(u) ? 'Safari '+v(/Version\/(\d+)/) : 'Navigateur inconnu';
+  const os=/Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone/.test(u) ? 'iPhone'
+    : (/iPad/.test(u) || (/Macintosh/.test(u) && tactile)) ? 'iPad' : /Macintosh/.test(u) ? 'Mac' : /CrOS/.test(u) ? 'ChromeOS' : /Linux/.test(u) ? 'Linux' : 'système inconnu';
+  return nav+', '+os;
+}
+/** Objet et texte du message. b={type,ecran,desc,infos}, inf={version,nav,aff}. Pure. */
+function _sigMessage(b, inf){
+  const ty=_SIG_TYPES.find(x=>x.id===(b||{}).type)||_SIG_TYPES[0];
+  const L=['- Type : '+ty.nom, '- Écran : '+b.ecran];
+  if(b.infos) L.push('- Version : '+inf.version, '- Navigateur : '+inf.nav, '- Affichage : '+inf.aff);
+  return {objet:'[PlanClasse '+inf.version+'] '+ty.nom+' : '+b.ecran, corps:String(b.desc||'').trim()+'\n\n'+L.join('\n')+'\n'};
+}
+/** Lien e-mail. Au-delà de 1 900 caractères (limite de Windows), corps court : le
+ *  texte entier est alors à coller. Pure. */
+function _sigLien(adresse, m){
+  const i=adresse.indexOf('@'), base='mailto:'+encodeURIComponent(adresse.slice(0,i))+'@'+adresse.slice(i+1)+'?subject='+encodeURIComponent(m.objet)+'&body=';
+  const corps=(t)=>encodeURIComponent(t.replace(/\r?\n/g,'\r\n'));
+  const href=base+corps(m.corps);
+  return href.length<=1900 ? {href, long:false} : {href:base+corps('Collez ici votre message (Ctrl+V).'), long:true};
+}
+/** Écran affiché derrière la fenêtre (le plus haut d'abord). */
+function _sigEcranCourant(){
+  const L=[['cdt-bg','Cahier de texte'],['imp-bg','Impressions'],['sdc-bg','Saisir mes cours'],['reu-page','Réunions'],['grt-page','Groupes'],['evl-page','Évaluations'],['cah-page','Suivi des cahiers'],['esp-page','Espace prof'],
+    ['params-page','Paramètres'],['analyse-page','Suivi des élèves'],['progression-page','Progression'],['suivi-page','Suivi des élèves'],['comps-page','Compétences'],['ebep-page','EBEP'],['edt-page','Emploi du temps'],['app','Plan de classe']];
+  for(const x of L){ const e=document.getElementById(x[0]); if(e && getComputedStyle(e).display!=='none') return x[1]; }
+  return 'Accueil';
+}
+function _sigInfos(){
+  let tactile=false; try{ tactile=(navigator.maxTouchPoints||0)>1; }catch(e){}
+  return {version:APP_VERSION, nav:_sigNavigateur(navigator.userAgent, tactile), aff:screen.width+' × '+screen.height+' (fenêtre '+window.innerWidth+' × '+window.innerHeight+')'};
+}
+function _sigBouton(){
+  const b=document.createElement('button'); b.type='button'; b.className='bs maj-ap-b sig-ouvrir'; b.textContent='💬 Signaler, proposer';
+  b.onclick=(e)=>{ e.stopPropagation(); openSignaler(); };
+  return b;
+}
+/** Copie un texte ; renvoie true si la copie a réussi. */
+async function _sigCopier(t){
+  try{ if(navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(t); return true; } }catch(e){}
+  const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select();
+  let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok;
+}
+function openSignaler(){
+  const ecran=_sigEcranCourant();
+  showModal('💬 Signaler, proposer', '', null, false);
+  _modalEnjeu(); _modalSansPied();   // texte en cours : pas de fermeture au clic extérieur
+  { const g=document.getElementById('mbg'); if(g) g.style.zIndex='8900'; }   // au-dessus du Cahier de texte (600) ; rendu par _modalReinit
+  const modal=document.querySelector('#mbg .modal'); if(modal) modal.style.width='540px';
+  const ex=document.getElementById('modal-extra'); if(!ex) return;
+  const b=_sigBrouillon=_sigBrouillon||{type:'pb', ecran, desc:'', infos:true};
+  const inf=_sigInfos();
+  const E=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
+  const bouton=(cls,txt,fn)=>{ const x=E('button',cls,txt); x.type='button'; x.onclick=(e)=>{ e.stopPropagation(); fn(); }; return x; };
+  const root=E('div','sig');
+
+  const types=E('div','sig-types'); types.setAttribute('role','group'); types.setAttribute('aria-label','Type de message');
+  const chQ=E('label','sig-ch'), q=E('span'), ta=E('textarea'); ta.id='sig-desc'; ta.maxLength=5000; ta.value=b.desc;
+  const majType=()=>{ types.textContent=''; _SIG_TYPES.forEach(t=>{
+      const x=bouton('sig-type'+(t.id===b.type?' act':''), t.ic+' '+t.nom, ()=>{ b.type=t.id; majType(); }); x.setAttribute('aria-pressed', String(t.id===b.type)); types.appendChild(x); });
+    const c=_SIG_TYPES.find(t=>t.id===b.type); q.textContent=c.q; ta.placeholder=c.ex; };
+  majType(); root.appendChild(types);
+
+  const chE=E('label','sig-ch'); chE.appendChild(E('span','','Écran concerné'));
+  const sel=E('select'); _SIG_ECRANS.forEach(n=>{ const o=E('option','',n); o.value=n; sel.appendChild(o); }); sel.value=b.ecran; sel.onchange=()=>{ b.ecran=sel.value; };
+  chE.appendChild(sel); root.appendChild(chE);
+
+  const msg=E('div','sig-msg'); msg.setAttribute('role','status');
+  const dire=(cls,txt)=>{ msg.className='sig-msg '+cls; msg.textContent=txt; };
+  chQ.appendChild(q); chQ.appendChild(ta); root.appendChild(chQ);
+  let laisses=new Set();   // noms que l'utilisateur dit ne pas être des élèves
+  ta.oninput=()=>{ b.desc=ta.value; dire('',''); };
+  root.appendChild(E('div','sig-aide','Ne citez aucun élève.'));
+
+  const li=E('label','sig-infos'), cb=E('input'); cb.type='checkbox'; cb.checked=b.infos; cb.onchange=()=>{ b.infos=cb.checked; };
+  li.appendChild(cb); li.appendChild(E('span','','Joindre : '+inf.version+' · '+inf.nav+' · '+inf.aff)); root.appendChild(li);
+  root.appendChild(msg);
+
+  const annuler=bouton('bs','Annuler',()=>{ _sigBrouillon=null; closeModal(); });
+  // Contrôles communs, puis l'action demandée (préparer ou copier).
+  const verifier=(suite)=>{
+    if(!b.desc.trim()){ dire('al','Écrivez d’abord quelques mots.'); ta.focus(); return; }
+    const noms=_sigNomsDans(b.desc, _sigDico(S.studentData, S.nickNames)).filter(x=>!laisses.has(x.mot));
+    if(!noms.length){ suite(); return; }
+    const uniq=[...new Set(noms.map(x=>x.mot))];
+    dire('al','⚠ Nom d’élève repéré : '+uniq.join(', '));
+    const rg=E('div','sig-rg');
+    rg.appendChild(bouton('bs','Ce n’est pas un élève',()=>{ uniq.forEach(x=>laisses.add(x)); dire('',''); suite(); }));
+    rg.appendChild(bouton('bs','Corriger',()=>{ dire('',''); ta.focus(); ta.setSelectionRange(noms[0].i, noms[0].f); }));
+    rg.appendChild(bouton('bp','Remplacer par « un élève »',()=>{ b.desc=ta.value=_sigAnonymiser(b.desc, noms); dire('ok','✓ Remplacé. Relisez, puis préparez l’e-mail.'); ta.focus(); }));
+    msg.appendChild(rg); msg.scrollIntoView({block:'nearest'});
+  };
+  const fini=(txt)=>{ dire('ok',txt); annuler.textContent='Fermer'; msg.scrollIntoView({block:'nearest'}); };
+  const preparer=()=>{
+    const m=_sigMessage(b, inf), l=_sigLien(_sigAdresse(), m);
+    if(l.long) _sigCopier(m.corps);
+    const a=E('a'); a.href=l.href; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();   // _blank : pas de « Quitter la page ? »
+    fini(l.long ? '✓ Message long : il est copié. Collez-le dans l’e-mail (Ctrl+V), puis cliquez sur Envoyer.'
+      : '✓ E-mail prêt : relisez-le, puis cliquez sur Envoyer. Rien ne s’ouvre ? Utilisez « Copier ».');
+  };
+  const copier=async ()=>{
+    const m=_sigMessage(b, inf), ok=await _sigCopier('À : '+_sigAdresse()+'\nObjet : '+m.objet+'\n\n'+m.corps);
+    if(ok) fini('✓ Adresse, objet et message copiés : collez-les dans votre messagerie.'); else dire('al','Copie impossible dans ce navigateur.');
+  };
+  const rg=E('div','sig-rg');
+  rg.appendChild(annuler); rg.appendChild(bouton('bs','📋 Copier',()=>verifier(copier))); rg.appendChild(bouton('bp','✉️ Préparer l’e-mail',()=>verifier(preparer)));
+  root.appendChild(rg);
+  ex.appendChild(root);
+  setTimeout(()=>{ try{ ta.focus(); }catch(e){} }, 30);
+}
+
 function showAboutModal(){
   if(typeof showModal!=='function') return;
   showModal('À propos de PlanClasse', '', null, true);
@@ -54696,6 +54906,7 @@ function showAboutModal(){
   ver.textContent='Version '+((typeof APP_VERSION==='string')?APP_VERSION:'');
   root.appendChild(ver);
   try{ root.appendChild(_majLigneAPropos()); }catch(e){ console.warn('[maj] à propos', e); }   // V11.5.5
+  try{ const l=root.querySelector('.maj-ap'); l.insertBefore(_sigBouton(), l.children[1]||null); }catch(e){ console.warn('[signaler] à propos', e); }   // V11.6.68
 
   // V11.3.48 — Diagnostic d'affichage, en tête : c'est ce qu'on vient chercher
   // quand « tout est minuscule », et l'À propos s'ouvre d'un tap sur la version.
@@ -54712,6 +54923,8 @@ function showAboutModal(){
   // dans le mémo de passation. Une rubrique = un thème, une ou deux phrases.
   // V11.6.52 — décembre en clair, novembre replié (demande du 11/12), une rubrique par fonctionnalité
   root.appendChild(_aboutRubriques([
+    ['💬 Signaler, proposer', 'décembre 2026',
+     'Un problème, un besoin, une question : Ctrl+K puis « signaler », ou le bouton ci-dessus. L’e-mail est préparé, vous le relisez et l’envoyez. Un nom d’élève écrit par mégarde est repéré.'],
     ['📊 Évaluations', 'décembre 2026',
      'Barème modifiable après la saisie, sur le total ou question par question, au prorata ou en gardant les points, avec retour possible ; une question mise à 0 point est neutralisée. Le niveau « Dépassé » n’est coché que par vous. Touche N : question non répondue. Import des grilles par texte plus souple.'],
     ['📈 Analyser une évaluation', 'décembre 2026',
@@ -54797,7 +55010,7 @@ function showAboutModal(){
   root.appendChild(_aboutBlock('Éditeur', 'N. Jeunehomme — Développé avec l\u2019aide de Claude AI.'));
   root.appendChild(_aboutBlock('Hébergement', 'Hébergé sur GitHub (GitHub Pages).'));
   root.appendChild(_aboutBlock('Données personnelles & confidentialité',
-    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte.'));
+    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte. « Signaler, proposer » prépare un e-mail sans aucune donnée de classe : c\u2019est vous qui l\u2019envoyez.'));
   root.appendChild(_aboutBlock('Utilisation', 'Outil gratuit, libre d\u2019utilisation dans le cadre éducatif. Aucune inscription requise. Fonctionne hors-ligne une fois chargé (application installable).'));
   root.appendChild(_aboutBlock('Licence', 'Publié sous licence Creative Commons BY-NC-SA 4.0 : partage libre en citant l\u2019auteur, sans usage commercial, en conservant la même licence pour toute version modifiée.'));
 
