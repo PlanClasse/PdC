@@ -249,7 +249,10 @@ body.th-noel-plan #cls-area.flipped .layout-board::after{transform:translateX(-5
 .sig-type.act{border-color:var(--acc);background:var(--acc-l);color:var(--acc)}
 .sig-ch{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;color:var(--tx)}
 .sig-ch select,.sig-ch textarea{border:1.5px solid var(--brd2);border-radius:var(--r2);background:var(--sur);color:var(--tx);font:14px/1.5 'DM Sans',sans-serif;box-sizing:border-box;width:100%}
-.sig-ch select{min-height:42px;padding:0 10px}
+.sig-ch select,.sig-ch input{min-height:42px;padding:0 10px}
+.sig-ch input{border:1.5px solid var(--brd2);border-radius:var(--r2);background:var(--sur);color:var(--tx);font:14px/1.5 'DM Sans',sans-serif;box-sizing:border-box;width:100%}
+.sig-pg{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sig-rg .sig-autre{margin-right:auto;border-color:transparent;padding:0 4px;text-decoration:underline;font-weight:500}
 .sig-ch textarea{height:120px;padding:9px 10px;resize:vertical}
 .sig-aide{font-size:12px;color:var(--tx2);margin-top:-6px}
 .sig-infos{display:flex;align-items:center;gap:9px;min-height:42px;padding:5px 11px;box-sizing:border-box;background:var(--bg);border:1px solid var(--brd);border-radius:var(--r2);font-size:12.5px;color:var(--tx);cursor:pointer}
@@ -4986,7 +4989,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.68';
+const APP_VERSION = 'v11.6.69';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -21150,7 +21153,7 @@ const _PAL_OUTILS_COURS = [
    kw:'aide animee animation tutoriel tuto video comment faire pas a pas apprendre prise en main',
    run:()=>{ openAideAnimee(); }},   // V11.6.21
   {id:'act-signaler', icon:'💬', label:'Signaler un problème, proposer une idée',
-   sub:'Prépare un e-mail que vous relisez avant de l’envoyer',
+   sub:'Un message à l’auteur de PlanClasse, avec réponse par e-mail',
    kw:'signaler signalement bug bogue erreur probleme panne besoin idee proposer proposition suggestion demande question contact contacter message aide ticket',
    run:()=>{ openSignaler(); }},   // V11.6.68
   {id:'act-bilan-classe', icon:'📊', label:'Bilan de la classe',
@@ -54705,8 +54708,9 @@ function _diagNode(){
 
 /* ══ V11.6.68 — « SIGNALER, PROPOSER » ══
    Demande du 23/12 (maquette validée). Accès : Ctrl+K et À propos, rien dans ⋯ Plus.
-   L'application n'envoie RIEN : elle prépare un e-mail, relu et envoyé par l'utilisateur
-   depuis sa messagerie. L'adresse ouvre un ticket confidentiel (Service Desk, La Forge).
+   V11.6.69 — envoi DIRECT par un relais (dev/relais, Cloudflare) qui crée un ticket
+   confidentiel sur La Forge ; seulement au clic sur Envoyer. En secours, ou au choix :
+   e-mail préparé, relu et envoyé par l'utilisateur depuis sa messagerie.
    Aucune donnée de classe jointe ; un nom d'élève écrit dans le texte est repéré sur
    place avant l'envoi. */
 const _SIG_TYPES=[
@@ -54720,6 +54724,8 @@ const _SIG_HOMONYMES='rose pierre olive marine marin jade prune ange aime aimee 
 // Mots de début de phrase ou de l'interface qui peuvent aussi être des noms de famille.
 const _SIG_COURANTS='les des une dans avec pour quand que qui elle ils elles mon mes son ses nos vos lui pas par sur sous mais donc car ben von van del dos plan classe cours page seance bouton bonjour merci depuis lors apres avant';
 let _sigBrouillon=null;
+const SIG_RELAIS='https://planclasse-tickets.nicolas-jeunehomme.workers.dev/';
+const SIG_EMAIL_CLE='planclasse_sig_email';   // sur l'appareil seulement (hors S : ni synchro, ni sauvegarde)
 
 /** Mot ramené en minuscules sans accents. Pure. */
 function _sigNorm(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
@@ -54799,6 +54805,25 @@ function _sigLien(adresse, m){
   const href=base+corps(m.corps);
   return href.length<=1900 ? {href, long:false} : {href:base+corps('Collez ici votre message (Ctrl+V).'), long:true};
 }
+/** Même règle que le relais. Pure. */
+function _sigEmailValide(e){ return /^[A-Za-z0-9][A-Za-z0-9._%+\-]*@[A-Za-z0-9](?:[A-Za-z0-9.\-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(String(e||'')) && String(e).length<=200; }
+/** Ce qui part au relais, et rien d'autre. Pure. */
+function _sigCharge(b, inf, email, duree, piege){
+  const o={type:b.type, ecran:b.ecran, desc:String(b.desc||'').trim(), email, duree, site:piege||''};
+  if(b.infos){ o.version=inf.version; o.nav=inf.nav; o.aff=inf.aff; }
+  return o;
+}
+/** Envoi au relais : {ok, ticket} ou {ok:false, erreur}. « ok » sans numéro de ticket = rien de créé. */
+async function _sigEnvoyer(charge){
+  if(navigator.onLine===false) return {ok:false, erreur:'Vous êtes hors ligne.'};
+  const ac=new AbortController(), tm=setTimeout(()=>ac.abort(), 40000);
+  try{
+    const r=await fetch(SIG_RELAIS, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(charge), signal:ac.signal, credentials:'omit', referrerPolicy:'origin'});
+    const j=await r.json();
+    return (j && j.ok && j.ticket) ? {ok:true, ticket:j.ticket} : {ok:false, erreur:(j && j.erreur) || 'Le message n’a pas été enregistré.'};
+  }catch(e){ return {ok:false, erreur:'Le service d’envoi ne répond pas.'}; }
+  finally{ clearTimeout(tm); }
+}
 /** Écran affiché derrière la fenêtre (le plus haut d'abord). */
 function _sigEcranCourant(){
   const L=[['cdt-bg','Cahier de texte'],['imp-bg','Impressions'],['sdc-bg','Saisir mes cours'],['reu-page','Réunions'],['grt-page','Groupes'],['evl-page','Évaluations'],['cah-page','Suivi des cahiers'],['esp-page','Espace prof'],
@@ -54832,7 +54857,7 @@ function openSignaler(){
   const inf=_sigInfos();
   const E=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
   const bouton=(cls,txt,fn)=>{ const x=E('button',cls,txt); x.type='button'; x.onclick=(e)=>{ e.stopPropagation(); fn(); }; return x; };
-  const root=E('div','sig');
+  const root=E('div','sig'), ouvert=Date.now();
 
   const types=E('div','sig-types'); types.setAttribute('role','group'); types.setAttribute('aria-label','Type de message');
   const chQ=E('label','sig-ch'), q=E('span'), ta=E('textarea'); ta.id='sig-desc'; ta.maxLength=5000; ta.value=b.desc;
@@ -54853,7 +54878,15 @@ function openSignaler(){
   root.appendChild(E('div','sig-aide','Ne citez aucun élève.'));
 
   const li=E('label','sig-infos'), cb=E('input'); cb.type='checkbox'; cb.checked=b.infos; cb.onchange=()=>{ b.infos=cb.checked; };
+  // Adresse de réponse (mémorisée sur l'appareil) et champ piège pour les robots.
+  const chM=E('label','sig-ch'); chM.appendChild(E('span','','Votre e-mail, pour la réponse'));
+  const em=E('input'); em.type='email'; em.id='sig-email'; em.autocomplete='email'; em.maxLength=200; em.placeholder='prenom.nom@exemple.fr';
+  try{ em.value=b.email||localStorage.getItem(SIG_EMAIL_CLE)||''; }catch(e){}
+  em.oninput=()=>{ b.email=em.value; dire('',''); };
+  chM.appendChild(em); root.appendChild(chM);
+  const pg=E('div','sig-pg'); pg.setAttribute('aria-hidden','true'); const pi=E('input'); pi.type='text'; pi.name='site'; pi.tabIndex=-1; pi.autocomplete='off'; pg.appendChild(pi); root.appendChild(pg);
   li.appendChild(cb); li.appendChild(E('span','','Joindre : '+inf.version+' · '+inf.nav+' · '+inf.aff)); root.appendChild(li);
+  root.appendChild(E('div','sig-aide','Votre e-mail sert seulement à vous répondre. Le message passe par Cloudflare et arrive sur La Forge de l’Éducation nationale.')).style.marginTop='0';
   root.appendChild(msg);
 
   const annuler=bouton('bs','Annuler',()=>{ _sigBrouillon=null; closeModal(); });
@@ -54867,7 +54900,7 @@ function openSignaler(){
     const rg=E('div','sig-rg');
     rg.appendChild(bouton('bs','Ce n’est pas un élève',()=>{ uniq.forEach(x=>laisses.add(x)); dire('',''); suite(); }));
     rg.appendChild(bouton('bs','Corriger',()=>{ dire('',''); ta.focus(); ta.setSelectionRange(noms[0].i, noms[0].f); }));
-    rg.appendChild(bouton('bp','Remplacer par « un élève »',()=>{ b.desc=ta.value=_sigAnonymiser(b.desc, noms); dire('ok','✓ Remplacé. Relisez, puis préparez l’e-mail.'); ta.focus(); }));
+    rg.appendChild(bouton('bp','Remplacer par « un élève »',()=>{ b.desc=ta.value=_sigAnonymiser(b.desc, noms); dire('ok','✓ Remplacé. Relisez, puis envoyez.'); ta.focus(); }));
     msg.appendChild(rg); msg.scrollIntoView({block:'nearest'});
   };
   const fini=(txt)=>{ dire('ok',txt); annuler.textContent='Fermer'; msg.scrollIntoView({block:'nearest'}); };
@@ -54875,15 +54908,38 @@ function openSignaler(){
     const m=_sigMessage(b, inf), l=_sigLien(_sigAdresse(), m);
     if(l.long) _sigCopier(m.corps);
     const a=E('a'); a.href=l.href; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();   // _blank : pas de « Quitter la page ? »
-    fini(l.long ? '✓ Message long : il est copié. Collez-le dans l’e-mail (Ctrl+V), puis cliquez sur Envoyer.'
-      : '✓ E-mail prêt : relisez-le, puis cliquez sur Envoyer. Rien ne s’ouvre ? Utilisez « Copier ».');
+    fini(l.long ? '✓ Message long : il est copié. Collez-le dans l’e-mail (Ctrl+V), puis envoyez-le.'
+      : '✓ E-mail prêt dans votre messagerie : relisez-le et envoyez-le. Rien ne s’ouvre ?');
+    if(!l.long){ const r=E('div','sig-rg'); r.appendChild(bouton('bs','📋 Copier le message',()=>verifier(copier))); msg.appendChild(r); }
   };
   const copier=async ()=>{
     const m=_sigMessage(b, inf), ok=await _sigCopier('À : '+_sigAdresse()+'\nObjet : '+m.objet+'\n\n'+m.corps);
     if(ok) fini('✓ Adresse, objet et message copiés : collez-les dans votre messagerie.'); else dire('al','Copie impossible dans ce navigateur.');
   };
+  const envoyer=async ()=>{
+    const email=em.value.trim();
+    env.disabled=true; env.textContent='Envoi…'; dire('','');
+    const reste=3200-(Date.now()-ouvert); if(reste>0) await new Promise(r=>setTimeout(r, reste));   // le relais ignore les envois de moins de 3 s
+    const r=await _sigEnvoyer(_sigCharge(b, inf, email, Date.now()-ouvert, pi.value));
+    env.disabled=false; env.textContent='Envoyer';
+    if(r.ok){
+      try{ localStorage.setItem(SIG_EMAIL_CLE, email); }catch(e){}
+      if(_sigBrouillon===b) _sigBrouillon=null;
+      root.querySelectorAll('textarea,select,input,.sig-type').forEach(x=>{ x.disabled=true; }); env.remove(); autre.remove();
+      fini('✓ Message envoyé (n° '+r.ticket+'). La réponse arrivera à '+email+'.');
+      return;
+    }
+    dire('al','⚠ '+r.erreur+' Votre message n’est pas perdu : passez par votre messagerie.');
+    const g=E('div','sig-rg'); g.appendChild(bouton('bs','📋 Copier',()=>verifier(copier))); g.appendChild(bouton('bp','✉️ Ma messagerie',()=>verifier(preparer)));
+    msg.appendChild(g); msg.scrollIntoView({block:'nearest'});
+  };
   const rg=E('div','sig-rg');
-  rg.appendChild(annuler); rg.appendChild(bouton('bs','📋 Copier',()=>verifier(copier))); rg.appendChild(bouton('bp','✉️ Préparer l’e-mail',()=>verifier(preparer)));
+  const autre=bouton('bs sig-autre','Plutôt par ma messagerie',()=>verifier(preparer));
+  const env=bouton('bp','Envoyer',()=>{
+    if(b.desc.trim() && !_sigEmailValide(em.value.trim())){ dire('al','Indiquez votre e-mail pour recevoir la réponse.'); em.focus(); return; }
+    verifier(envoyer);
+  });
+  rg.appendChild(autre); rg.appendChild(annuler); rg.appendChild(env);
   root.appendChild(rg);
   ex.appendChild(root);
   setTimeout(()=>{ try{ ta.focus(); }catch(e){} }, 30);
@@ -54924,7 +54980,7 @@ function showAboutModal(){
   // V11.6.52 — décembre en clair, novembre replié (demande du 11/12), une rubrique par fonctionnalité
   root.appendChild(_aboutRubriques([
     ['💬 Signaler, proposer', 'décembre 2026',
-     'Un problème, un besoin, une question : Ctrl+K puis « signaler », ou le bouton ci-dessus. L’e-mail est préparé, vous le relisez et l’envoyez. Un nom d’élève écrit par mégarde est repéré.'],
+     'Un problème, un besoin, une question : Ctrl+K puis « signaler », ou le bouton ci-dessus. Le message part directement et la réponse arrive par e-mail. Un nom d’élève écrit par mégarde est repéré.'],
     ['📊 Évaluations', 'décembre 2026',
      'Barème modifiable après la saisie, sur le total ou question par question, au prorata ou en gardant les points, avec retour possible ; une question mise à 0 point est neutralisée. Le niveau « Dépassé » n’est coché que par vous. Touche N : question non répondue. Import des grilles par texte plus souple.'],
     ['📈 Analyser une évaluation', 'décembre 2026',
@@ -55010,7 +55066,7 @@ function showAboutModal(){
   root.appendChild(_aboutBlock('Éditeur', 'N. Jeunehomme — Développé avec l\u2019aide de Claude AI.'));
   root.appendChild(_aboutBlock('Hébergement', 'Hébergé sur GitHub (GitHub Pages).'));
   root.appendChild(_aboutBlock('Données personnelles & confidentialité',
-    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte. « Signaler, proposer » prépare un e-mail sans aucune donnée de classe : c\u2019est vous qui l\u2019envoyez.'));
+    'Cet outil ne collecte, ne transmet et ne traite aucune donnée sur un serveur. Toutes les informations (élèves, plans, référentiels, progressions, bilans\u2026) sont lues et traitées uniquement dans votre navigateur ; l\u2019auto-sauvegarde et les réglages sont conservés en local (localStorage / IndexedDB), et rien ne quitte jamais votre appareil. Aucun cookie de traçage, aucune analytics, aucun envoi réseau de vos données. Les sauvegardes .json et les exports que vous générez restent sur votre machine. La synchronisation cloud (Dropbox ou Google Drive), si vous l\u2019activez vous-même, n\u2019échange qu\u2019avec votre propre compte. Seule exception, à votre demande : « Signaler, proposer » envoie votre message, votre e-mail et les informations techniques affichées, sans aucune donnée de classe. Ils passent par un relais (Cloudflare), sans y être conservés, et arrivent dans un ticket confidentiel sur La Forge de l\u2019Éducation nationale ; votre e-mail ne sert qu\u2019à vous répondre.'));
   root.appendChild(_aboutBlock('Utilisation', 'Outil gratuit, libre d\u2019utilisation dans le cadre éducatif. Aucune inscription requise. Fonctionne hors-ligne une fois chargé (application installable).'));
   root.appendChild(_aboutBlock('Licence', 'Publié sous licence Creative Commons BY-NC-SA 4.0 : partage libre en citant l\u2019auteur, sans usage commercial, en conservant la même licence pour toute version modifiée.'));
 
