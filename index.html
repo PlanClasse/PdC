@@ -4997,7 +4997,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.71';
+const APP_VERSION = 'v11.6.72';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -65465,7 +65465,7 @@ function _evlLab(t){ return _evlEl('div','font-size:11px;font-weight:800;text-tr
    Source : les évaluations du lot (même grille, même mode), copies COMPLÈTES seulement (sans code Abs / Disp / NR).
    Versions adaptées exclues par défaut (non noté, barème propre, fiche EBEP « Adaptée ») ; aménagées gardées.
    Question non posée (qOff) ou neutralisée (qNeut, v11.6.44) : hors calcul ; question NR : 0 point. Rien n'est stocké, sauf le groupe de remédiation
-   (S.grpTravail[cls], un ensemble « Remédiation … » à un groupe). Impression : livraison suivante. */
+   (S.grpTravail[cls], un ensemble « Remédiation … » à un groupe). Impression : v11.6.72 (_evaImp…). */
 const EVA_HEAT=[[241,167,167],[242,242,242],[159,215,174]], EVA_HEAT_FORT=[[224,102,102],[229,231,235],[79,163,106]];
 /** Couleur d'un taux de réussite (0 rouge, 50 gris, 100 vert). Pure. */
 function _evaHeat(p, fort){ const P=fort ? EVA_HEAT_FORT : EVA_HEAT, t=Math.max(0, Math.min(100, Number(p)||0))/100, k=t<.5 ? t*2 : (t-.5)*2, A=t<.5 ? P[0] : P[1], B=t<.5 ? P[1] : P[2];
@@ -65568,6 +65568,162 @@ function _evaRemediation(ev, q, F){
     e.grp.push({id:'g'+Date.now().toString(36)+i, x:20, y:20, m:parC[c].slice(), val:false}); e.maj=Date.now(); });
   try{ saveS(); }catch(x){} return cls.length;
 }
+/* ═══ V11.6.72 — 🖨 IMPRIMER L'ANALYSE (maquette validée par Nj le 25/12) : A4 paysage ═══
+   Synthèse et Détail comparent les classes cochées à l'écran, SANS nom d'élève ; « Une page par classe » ne montre que la classe
+   (aucune comparaison) et peut lister les élèves sous la moitié des points. Mêmes calculs que l'écran. Rien n'est stocké. */
+const EVA_FL={dur:'Difficile', nr:'NR', disc:'Peu discriminante', ecart:'Écart'};
+/** Noms courts « Prénom N. » ; homonymes : nom complet. L = [{id, prenom, nom}] → {id: texte}. Pure. */
+function _evaNomsCourts(L){
+  const c=x=>(String(x.prenom||'')+' '+(x.nom ? String(x.nom).charAt(0).toUpperCase()+'.' : '')).trim(), n={}, R={};
+  (L||[]).forEach(x=>{ const k=c(x); n[k]=(n[k]||0)+1; });
+  (L||[]).forEach(x=>{ const k=c(x); R[x.id]=(n[k]>1 || !x.prenom) ? (String(x.prenom||'')+' '+String(x.nom||'')).trim() : k; });
+  return R;
+}
+/** Élèves regroupés par nombre de points (NR à la fin) : [[0,[u…]], [0.5,[u…]], ['NR',[u…]]]. Pure. */
+function _evaParPoints(Fr){
+  const m=new Map(); (Fr||[]).forEach(x=>{ const k=x.nr ? 'NR' : x.v; if(!m.has(k)) m.set(k, []); m.get(k).push(x.u); });
+  return [...m].sort((a,b)=>(a[0]==='NR')-(b[0]==='NR') || a[0]-b[0]);
+}
+/** Données réduites à une seule classe : aucun chiffre des autres. Pure. */
+function _evaUneClasse(D, cls){ return Object.assign({}, D, {classes:(D.classes||[]).filter(k=>k.cls===cls)}); }
+function _evaImpStyle(){
+  if(document.getElementById('eva-imp-style')) return;
+  const st=document.createElement('style'); st.id='eva-imp-style';
+  st.textContent='.eva-pg{background:#fff;color:#111;font-family:Aptos,"Segoe UI",Calibri,sans-serif;font-size:10.5pt;line-height:1.3;box-sizing:border-box;width:27.7cm;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+   +'.eva-pg .ent{display:flex;align-items:flex-end;gap:12px;border-bottom:2px solid #111;padding-bottom:5px;margin-bottom:10px}.eva-pg h1{margin:0;font-size:17pt;flex:1;line-height:1.15}'
+   +'.eva-pg h2{margin:0 0 4px;font-size:12pt;break-after:avoid}.eva-pg .kp{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;margin-bottom:12px}'
+   +'.eva-pg .kp>div{border:1px solid #8A9099;border-radius:5px;padding:4px 8px}.eva-pg .kp i{font-style:normal;font-size:9pt;display:block}.eva-pg .kp b{font-size:13pt;line-height:1.2}'
+   +'.eva-pg .d2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.eva-pg table{border-collapse:separate;border-spacing:0;width:100%}'
+   +'.eva-pg td,.eva-pg th{border-bottom:1px solid #C9CDD3;padding:3px 5px;text-align:center}.eva-pg thead th{border-bottom:2px solid #111;font-size:9.5pt}.eva-pg .g{text-align:left}.eva-pg tr{break-inside:avoid}'
+   +'.eva-pg .bar{display:flex;gap:1px;font-weight:700;font-size:9pt;line-height:14pt;text-align:center}.eva-pg .bar span{overflow:hidden;min-width:0}.eva-pg .leg{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:9pt;margin-top:6px}'
+   +'.eva-pg .leg em{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}.eva-pg .cartes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}'
+   +'.eva-pg .ct{border:1px solid #8A9099;border-radius:5px;padding:7px 9px;break-inside:avoid;font-size:9.5pt}.eva-pg .ct .l{display:flex;gap:6px;align-items:center;margin-top:3px}.eva-pg .ct .l>span{width:34px;flex:none}.eva-pg .ct .l>.bar{flex:1}'
+   +'@media print{.eva-pg{break-after:page}.eva-pg:last-child{break-after:auto}}';
+  document.head.appendChild(st);
+}
+/** Barre empilée des points obtenus à une question (nombre de copies par marche ; NR en gris). */
+function _evaImpBarre(copies, q){
+  const R=_evaMarches(copies, q), tot=R.nr+R.n.reduce((a,v)=>a+v,0), b=_evlEl('div'); b.className='bar';
+  const seg=(n, coul)=>{ if(n) b.appendChild(_evlEl('span','flex:'+n+';background:'+coul, n/tot>.05 ? String(n) : '\u00a0')); };
+  seg(R.nr, '#9CA3AF'); R.marches.forEach((v,i)=>seg(R.n[i], _evaHeat(100*v/q.max, true))); return b;
+}
+function _evaImpLegende(){
+  const L=_evlEl('div'); L.className='leg'; L.appendChild(_evlEl('span','', 'Nombre de copies selon les points obtenus : 0'));
+  [0,25,50,75,100].forEach(p=>L.appendChild(_evlEl('em','margin:0;width:22px;background:'+_evaHeat(p, true)))); L.appendChild(_evlEl('span','', 'maximum'));
+  const n=_evlEl('span'); n.appendChild(_evlEl('em','background:#9CA3AF')); n.appendChild(document.createTextNode('non répondu')); L.appendChild(n); return L;
+}
+/** Points des notes : une ligne par classe. */
+function _evaImpNotes(K, b){
+  const NS='http://www.w3.org/2000/svg', sv=(t, a, p)=>{ const x=document.createElementNS(NS, t); Object.keys(a||{}).forEach(k=>x.setAttribute(k, a[k])); if(p) p.appendChild(x); return x; };
+  const CS=K.classes, W=470, rh=CS.length>5 ? 24 : 32, H=CS.length*rh+24, X=v=>44+382*Math.max(0, Math.min(b, v))/b, s=sv('svg', {viewBox:'0 0 '+W+' '+H, width:'100%'});
+  const pas=b<=10 ? 1 : (b<=20 ? 5 : 10);
+  for(let v=0; v<=b+1e-9; v+=pas){ sv('line', {x1:X(v), x2:X(v), y1:2, y2:H-20, stroke:'#C9CDD3'}, s); sv('text', {x:X(v), y:H-5, 'font-size':12, 'text-anchor':'middle', fill:'#111'}, s).textContent=_evlFmt(v); }
+  CS.forEach((k, i)=>{ const y=i*rh+rh/2+1, st=K.notes[k]; sv('text', {x:0, y:y+4, 'font-size':13, 'font-weight':700, fill:'#111'}, s).textContent=String(k).toUpperCase();
+    st.L.forEach((v, j)=>sv('circle', {cx:X(v), cy:y+((j*37)%11-5)*rh/36, r:4, fill:'#6B7280', stroke:'#fff'}, s));
+    if(st.moy!=null){ sv('line', {x1:X(st.moy), x2:X(st.moy), y1:y-rh/2+3, y2:y+rh/2-3, stroke:'#111', 'stroke-width':3}, s); sv('text', {x:W-36, y:y+4, 'font-size':13, 'font-weight':700, fill:'#111'}, s).textContent=_evlFmt(st.moy); } });
+  return s;
+}
+/** Tableau des compétences : % des niveaux hauts et répartition. */
+function _evaImpNiv(x){ const b=_evlEl('div','display:flex;gap:1px;height:9px;flex:1'); x.cnt.forEach((v,i)=>{ if(v) b.appendChild(_evlEl('span','flex:'+v+';background:'+(EVL_NIV_COUL[i]||['#6B7280'])[0])); }); return b; }
+function _evaImpLegNiv(NIV){ const L=_evlEl('div'); L.className='leg'; NIV.forEach((l,i)=>{ const x=_evlEl('span'); x.appendChild(_evlEl('em','background:'+(EVL_NIV_COUL[i]||['#6B7280'])[0])); x.appendChild(document.createTextNode(l)); L.appendChild(x); }); return L; }
+function _evaImpComps(D, K, NIV, seule){
+  const w=_evlEl('div');
+  if(seule){ const G=_evlEl('div','display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 18px'); w.appendChild(G);   // une classe : une ligne par compétence
+    D.criteres.forEach(cr=>{ const x=K.c[cr.id].ens, l=_evlEl('div','display:flex;align-items:center;gap:7px'); G.appendChild(l); l.appendChild(_evlEl('b','width:62px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis', cr.l)); l.appendChild(_evaImpNiv(x)); l.appendChild(_evlEl('b','width:42px;flex:none;text-align:right', x.pct==null ? '–' : x.pct+' %')); });
+    w.appendChild(_evaImpLegNiv(NIV)); return w; }
+  const T=_evlEl('table'), H=_evlEl('thead'), h=_evlEl('tr'), B=_evlEl('tbody'), cols=K.classes.length>1 ? K.classes.concat(['']) : K.classes; T.appendChild(H); H.appendChild(h); T.appendChild(B);
+  h.appendChild(_evlEl('th','text-align:left', 'Compétence')); cols.forEach(k=>h.appendChild(_evlEl('th','', k ? String(k).toUpperCase() : 'Ens.')));
+  D.criteres.forEach(cr=>{ const r=_evlEl('tr'); B.appendChild(r); r.appendChild(_evlEl('th','text-align:left', cr.l));
+    cols.forEach(k=>{ const x=k ? K.c[cr.id].cls[k] : K.c[cr.id].ens, td=_evlEl('td'); r.appendChild(td); td.appendChild(_evlEl('div','font-weight:700', x.pct==null ? '–' : x.pct+' %'));
+      if(x.n) td.appendChild(_evaImpNiv(x)); }); });
+  w.appendChild(T); w.appendChild(_evaImpLegNiv(NIV)); return w;
+}
+function _evaImpPage(titre, droite){
+  const p=_evlEl('div'), e=_evlEl('div'); p.className='eva-pg'; e.className='ent'; p.appendChild(e); e.appendChild(_evlEl('h1','', titre)); e.appendChild(_evlEl('div','', droite)); return p;
+}
+/** Pages à imprimer. D = données des classes retenues ; o = {synthese, detail, classes, noms}. */
+function _evaImpPages(ev, D, o){
+  _evaImpStyle();
+  const el=_evlEl, F=_evlFmt, CU=c=>String(c).toUpperCase(), b=D.bareme, K=_evaCalcul(D), CS=K.classes, Q=D.questions, CR=D.criteres, P=[];
+  const NIV=(((_evlGrille(ev.grilleId)||{}).niveaux)||EVL_NIV_DEFAUT), note=ev.mode!=='crit', titre=ev.titre||'Évaluation';
+  const jour=new Date().toLocaleDateString('fr-FR'), copies=n=>n+' copie'+(n>1 ? 's' : ''), crit=q=>(q.crit||[]).map(id=>(CR.find(c=>c.id===id)||{}).l).filter(Boolean).join(', ');
+  const chiffres=(k)=>{ const G=el('div'); G.className='kp'; const a=(l, v)=>{ const d=el('div'); d.appendChild(el('i','', l)); d.appendChild(el('b','', v)); G.appendChild(d); };
+    if(note && k.ens.notes){ a('Moyenne', F(k.ens.moy)+' / '+F(b)); a('Médiane', F(k.ens.med)+' / '+F(b)); a('Au moins la moitié', Math.round(100*k.ens.sup/k.ens.notes)+' %'); }
+    if(k.qDur) a('Question la plus échouée', Q.find(x=>x.id===k.qDur).nom+' · '+Math.round(k.q[k.qDur].ens.pct)+' %');
+    if(k.cDur) a('Compétence la plus fragile', CR.find(x=>x.id===k.cDur).l+' · '+k.c[k.cDur].ens.pct+' %');
+    if(k.ecartCls && note) a('Écart entre classes', F(k.ecartCls.v)+' pt'); return G; };
+  const tete=(L)=>{ const T=el('table'), H=el('thead'), r=el('tr'), B=el('tbody'); T.appendChild(H); H.appendChild(r); T.appendChild(B); L.forEach(([t,css])=>r.appendChild(el('th', css||'', t))); return [T,B]; };
+  const nomQ=(q)=>{ const x=el('th','text-align:left', q.nom+' '); const c=crit(q); if(c) x.appendChild(el('span','font-weight:400;font-size:9pt', c)); return x; };
+  const cible=CS.map(CU).join(' · ')+' · '+copies(K.n)+' · '+jour, plus=CS.length>1;
+  if(o.synthese){ const p=_evaImpPage(titre, cible); P.push(p); p.appendChild(chiffres(K)); const d=el('div'); d.className='d2'; p.appendChild(d); const g=el('div'), r=el('div');
+    if(Q.length){ d.appendChild(g); g.appendChild(el('h2','', 'Réussite par question (%)'));
+      const [T,B]=tete([['Question','text-align:left'],['Pts']].concat(CS.map(c=>[CU(c)]), plus ? [['Ens.']] : [], [['NR'],['Repères','text-align:left']])); T.className='eva-imp-q'; g.appendChild(T);
+      Q.forEach(q=>{ const x=K.q[q.id], tr=el('tr'); B.appendChild(tr); tr.appendChild(nomQ(q)); tr.appendChild(el('td','', F(q.max)));
+        CS.map(c=>[x.cls[c],0]).concat(plus ? [[x.ens,1]] : []).forEach(([s,e])=>tr.appendChild(el('td','font-weight:'+(e?800:600)+(s.pct==null ? '' : ';background:'+_evaHeat(s.pct))+(e?';border-left:2px solid #111;border-right:2px solid #111':''), s.pct==null ? '–' : String(Math.round(s.pct)))));
+        tr.appendChild(el('td','white-space:nowrap', x.nrPct ? x.nrPct+' %' : '–')); tr.appendChild(el('td','text-align:left;font-size:9pt;font-weight:700', x.flags.map(f=>EVA_FL[f]).join(', '))); });
+      g.appendChild(el('div','font-size:9pt;margin-top:6px', 'Difficile : moins de 40 % · NR : 8 % de copies ou plus sans réponse'+(plus ? ' · Écart : 25 points ou plus entre deux classes' : '')+' · Peu discriminante : réussie presque autant par les copies les plus fragiles')); }
+    d.appendChild(r);
+    if(CR.length){ r.appendChild(el('h2','', 'Compétences (% '+NIV.slice(Math.ceil(NIV.length/2)).join(' + ')+')')); r.appendChild(_evaImpComps(D, K, NIV, false)); }
+    if(note && K.ens.notes){ r.appendChild(el('h2','margin-top:14px', plus ? 'Notes par classe' : 'Notes')); r.appendChild(_evaImpNotes(K, b)); r.appendChild(el('div','font-size:9pt', 'Un point = une copie · trait et nombre à droite = moyenne')); }
+    if((D.neutres||[]).length) p.appendChild(el('div','font-size:9pt;margin-top:8px', 'Hors analyse (neutralisée) : '+D.neutres.join(', '))); }
+  if(o.detail && Q.length){ const p=_evaImpPage(titre+' · détail des questions', cible); P.push(p); const G=el('div'); G.className='cartes'; p.appendChild(G); const KL=D.classes.filter(k=>k.copies.length);
+    Q.forEach(q=>{ const x=K.q[q.id], c=el('div'); c.className='ct'; G.appendChild(c); const h=el('div','display:flex;align-items:baseline;gap:8px'); c.appendChild(h);
+      h.appendChild(el('b','font-size:13pt', q.nom)); h.appendChild(el('span','flex:1', (crit(q) ? crit(q)+' · ' : '')+F(q.max)+' pt')); h.appendChild(el('b','font-size:13pt', x.ens.pct==null ? '–' : Math.round(x.ens.pct)+' %'));
+      KL.map(k=>[CU(k.cls), k.copies]).concat(plus ? [['Ens.', KL.flatMap(k=>k.copies)]] : []).forEach(([n, L])=>{ const l=el('div'); l.className='l'; l.appendChild(el('span', n==='Ens.' ? 'font-weight:800' : '', n)); l.appendChild(_evaImpBarre(L, q)); c.appendChild(l); });
+      const n=_evaFragiles(KL, q).length; c.appendChild(el('div','font-weight:700;margin-top:4px', n+' élève'+(n>1?'s':'')+' sous la moitié des points'+(x.flags.length ? ' · '+x.flags.map(f=>EVA_FL[f]).join(', ') : ''))); });
+    p.appendChild(_evaImpLegende()); }
+  if(o.classes) CS.forEach(cls=>{ const D1=_evaUneClasse(D, cls), k=D1.classes[0], K1=_evaCalcul(D1), p=_evaImpPage(CU(cls)+' · '+titre, copies(K1.n)+' · '+jour); p.classList.add('eva-pg-cls'); p.dataset.cls=cls; P.push(p); p.appendChild(chiffres(K1));
+    const NC=o.noms ? _evaNomsCourts(k.copies.map(c=>Object.assign({id:c.u}, _frNP(c.u)))) : {};
+    if(Q.length){ p.appendChild(el('h2','', 'Questions')); const [T,B]=tete([['Question','text-align:left;width:13%'],['Pts','width:4%'],['Réussite','width:7%'],['Copies selon les points','width:20%'],['Élèves sous la moitié des points','text-align:left']]); p.appendChild(T);
+      Q.forEach(q=>{ const s=K1.q[q.id].ens, tr=el('tr'), Fr=_evaFragiles([k], q); B.appendChild(tr); tr.appendChild(nomQ(q)); tr.appendChild(el('td','', F(q.max)));
+        tr.appendChild(el('td','font-weight:800'+(s.pct==null ? '' : ';background:'+_evaHeat(s.pct)), s.pct==null ? '–' : Math.round(s.pct)+' %')); const t=el('td'); if(s.n) t.appendChild(_evaImpBarre(k.copies, q)); tr.appendChild(t);
+        const f=el('td','text-align:left;font-size:9.5pt'); tr.appendChild(f); f.appendChild(el('b','', Fr.length+' élève'+(Fr.length>1?'s':'')));
+        if(o.noms && Fr.length) _evaParPoints(Fr).forEach(([v,L])=>{ f.appendChild(document.createTextNode(' · ')); f.appendChild(el('b','', (v==='NR' ? v : F(v)+'\u00a0pt')+'\u00a0: ')); f.appendChild(document.createTextNode(L.map(u=>String(NC[u]).replace(/ /g,'\u00a0')).join(', '))); }); });
+      p.appendChild(_evaImpLegende()); }
+    const d=el('div','margin-top:12px;break-inside:avoid'); d.className='d2'; p.appendChild(d);
+    if(CR.length){ const g=el('div'); d.appendChild(g); g.appendChild(el('h2','', 'Compétences (% '+NIV.slice(Math.ceil(NIV.length/2)).join(' + ')+')')); g.appendChild(_evaImpComps(D1, K1, NIV, true)); }
+    if(note && K1.ens.notes){ const g=el('div'); d.appendChild(g); g.appendChild(el('h2','', 'Notes')); g.appendChild(_evaImpNotes(K1, b)); }
+    const M=[]; if(k.attente) M.push(copies(k.attente)+' en attente de saisie'); if(k.adaptees) M.push(k.adaptees+' version'+(k.adaptees>1?'s adaptées':' adaptée'));
+    if((D.neutres||[]).length) M.push('neutralisée : '+D.neutres.join(', ')); if(M.length) p.appendChild(el('div','font-size:9pt;margin-top:8px', 'Hors analyse : '+M.join(' · '))); });
+  return P;
+}
+/** Page un peu trop haute : réduite pour tenir sur une feuille (80 % au plus bas ; au-delà, elle continue sur la suivante). */
+function _evaImpAjuster(P){
+  const z=_evlEl('div','position:fixed;left:-9999px;top:0;visibility:hidden'); document.body.appendChild(z);
+  P.forEach(p=>{ const par=p.parentNode, apres=p.nextSibling; z.appendChild(p);
+    for(let k=1; k>=.8; k-=.04){ p.style.zoom=k===1 ? '' : String(k); p.style.width=k===1 ? '' : (27.7/k)+'cm'; if(p.offsetHeight*k<=700) break; if(k-.04<.8){ p.style.zoom=''; p.style.width=''; } }
+    par.insertBefore(p, apres); });
+  z.remove();
+}
+function _evaImprimer(ev, D, o){
+  const P=_evaImpPages(ev, D, o); if(!P.length) return; _evlImpStyle();   // règles body.evl-imprime
+  let root=document.getElementById('evl-print-root'); if(!root){ root=document.createElement('div'); root.id='evl-print-root'; document.body.appendChild(root); }
+  root.textContent=''; P.forEach(p=>root.appendChild(p)); _evaImpAjuster(P);
+  const pg=document.createElement('style'); pg.textContent='@media print{@page{size:A4 landscape;margin:1cm}}'; document.head.appendChild(pg);   // le temps de cette impression : les autres restent en portrait
+  document.body.classList.add('evl-imprime');
+  const fin=()=>{ document.body.classList.remove('evl-imprime'); root.textContent=''; pg.remove(); window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  try{ window.print(); }catch(e){}
+}
+/** Choix avant impression (#eva-imp-fen). */
+function _evaImpFenetre(ev, D){
+  const A=_evl.ana||{}, CS=D.classes.filter(k=>k.copies.length), o=A.imp=A.imp||{synthese:true, detail:true, classes:false, noms:true}; if(!CS.length) return;
+  let ov=document.getElementById('eva-imp-fen'); if(ov) ov.remove();
+  ov=_evlEl('div','position:fixed;inset:0;z-index:490;background:rgba(20,18,10,.45);display:flex;align-items:center;justify-content:center;padding:14px'); ov.id='eva-imp-fen';
+  const fermer=()=>{ ov.remove(); document.removeEventListener('keydown', esc, true); };
+  const esc=(e)=>{ if(e.key==='Escape'){ e.stopPropagation(); fermer(); } }; document.addEventListener('keydown', esc, true);
+  ov.addEventListener('pointerdown', e=>{ if(e.target===ov) fermer(); });
+  const box=_evlEl('div','background:var(--sur);color:var(--tx);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.3);width:min(440px,100%);padding:16px 18px'); ov.appendChild(box);
+  box.appendChild(_evlEl('div','font-size:18px;font-weight:800', '🖨 Imprimer l’analyse'));
+  box.appendChild(_evlEl('div','font-size:13px;color:var(--tx2);margin-bottom:10px', (ev.titre||'Évaluation')+' · '+CS.map(k=>String(k.cls).toUpperCase()).join(', ')+' · A4 paysage'));
+  const L=[['synthese','Synthèse',''],['detail','Détail des questions',''],['classes','Une page par classe','sans comparaison'],['noms','Noms des élèves','pages par classe seulement']].filter(x=>x[0]!=='detail' || D.questions.length), cb={};
+  L.forEach(([k,l,s])=>{ const b=_evlEl('label','display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;margin-top:6px;border:1.5px solid var(--brd);border-radius:9px;cursor:pointer'+(k==='noms' ? ';margin-left:26px' : '')), c=_evlEl('input'); c.type='checkbox'; c.id='eva-imp-'+k; c.checked=!!o[k]; cb[k]=c;
+    c.onchange=()=>{ o[k]=c.checked; maj(); }; b.appendChild(c); b.appendChild(_evlEl('b','font-size:14.5px;flex:1', l)); if(s) b.appendChild(_evlEl('span','font-size:12.5px;color:var(--tx2)', s)); box.appendChild(b); });
+  const bas=_evlEl('div','display:flex;gap:8px;justify-content:flex-end;margin-top:14px'); box.appendChild(bas); bas.appendChild(_evlBtn('Fermer','', fermer));
+  const go=_evlBtn('🖨 Imprimer','background:#15803D;border-color:#15803D;color:#fff', ()=>{ const c=Object.assign({}, o); fermer(); _evaImprimer(ev, D, c); }); go.id='eva-imp-go'; bas.appendChild(go);
+  const maj=()=>{ cb.noms.disabled=!o.classes; cb.noms.parentNode.style.opacity=o.classes ? '' : '.5'; const ok=o.synthese || o.classes || (o.detail && D.questions.length); go.disabled=!ok; go.style.opacity=ok ? '' : '.45'; }; maj();
+  document.body.appendChild(ov); go.focus();
+}
 function _evaRendre(corps){
   const A=_evl.ana||{}, ev=_evlListe().find(e=>e.id===A.evId); if(!ev){ _evl.vue='evals'; return _evlRendreEvals(corps); }
   const D=_evaDonnees(ev, {adapt:A.adapt!==false}), off=A.off||[], Don=Object.assign({}, D, {classes:D.classes.filter(k=>off.indexOf(k.cls)<0)}), K=_evaCalcul(Don);
@@ -65580,6 +65736,7 @@ function _evaRendre(corps){
   hd.appendChild(_evlBtn('‹ Retour','', _evaFermer));
   hd.appendChild(el('span','font-size:21px;font-weight:800','📈 Analyse · '+(ev.titre||'Évaluation')));
   const ch=el('div','display:flex;gap:6px;flex-wrap:wrap'); ch.id='eva-classes'; hd.appendChild(ch);
+  if(K.n){ hd.appendChild(el('span','flex:1')); const bi=_evlBtn('🖨 Imprimer','', ()=>_evaImpFenetre(ev, Don), 'Synthèse, détail des questions, une page par classe'); bi.id='eva-imprimer'; hd.appendChild(bi); }   // V11.6.72
   D.classes.forEach(k=>{ const on=off.indexOf(k.cls)<0, ac=on && k.cls===hl, vide=!k.copies.length;
     const bt=el('button','font:inherit;font-size:13px;font-weight:800;padding:4px 11px;border-radius:16px;cursor:pointer;min-height:30px;border:2px solid '+(ac?'#257DE0':(on?'#111418':'var(--brd)'))+';background:'+(ac?'#257DE0':(on?'#111418':'var(--sur)'))+';color:'+(on?'#fff':'var(--tx2)')+(on?'':';text-decoration:line-through')+(vide?';opacity:.45':''), CU(k.cls)+' · '+k.copies.length);
     bt.type='button'; bt.dataset.cls=k.cls; bt.className='eva-cls'+(on?' on':''); bt.setAttribute('aria-pressed', on?'true':'false');
