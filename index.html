@@ -4997,7 +4997,7 @@ window._simHandleDisable = _simHandleDisable;
 // V020-v170 — Version applicative centralisée. À mettre à jour à chaque
 // patch livré (un seul endroit). Affichée en petit sous le titre
 // PlanClasse dans le header pour vérification rapide côté utilisateur.
-const APP_VERSION = 'v11.6.70';
+const APP_VERSION = 'v11.6.71';
 
 const LEVELS=['6e','5e','4e','3e'];
 const LBL={'6e':'6ème','5e':'5ème','4e':'4ème','3e':'3ème'};
@@ -6698,6 +6698,7 @@ function loadS(){
       }
       // V11.6.35 — évaluations tapées rattachées à tort à la finale (« /Eval CH1 Intermédiaire »).
       try{ if(typeof _sdcReparerEvalsFinales==='function') _sdcReparerEvalsFinales(parsed); }catch(err){ console.warn('Réparation évaluations :', err); }
+      try{ if(typeof _sdcSeparerEvals==='function') _sdcSeparerEvals(parsed); }catch(err){ console.warn('Séparation évaluations :', err); }   // V11.6.71
       // Migration: remove demo students (pattern "Xe_élvNN") from all classes
       LEVELS.forEach(lv=>{
         for(let i=1;i<=N_SUB;i++){
@@ -32927,6 +32928,7 @@ function _fdjGetEvalsARattraperGrouped(cls, slotKey){
   const lv = cls ? cls.replace(/[0-9]+$/, '') : '';
   const prog = (typeof getProgression === 'function') ? (getProgression(lv) || []) : [];
   Object.values(groups).forEach(g => {
+    const _tp=_evalPropreTitre(g.evalId); if(_tp){ g.titre=_tp; return; }   // V11.6.71
     if(!g.seqId || !g.evalId) return;
     const seq = prog.find(s => s && s.id === g.seqId);
     if(!seq) return;
@@ -34849,6 +34851,7 @@ function _sdcConstruireEntree(r, base, idBase){
     free.push(fi);
     lignes.push({src:'cours', kind:it.type, fiId:id});
   });
+  if(typeof _sdcDistinguerEvals==='function') _sdcDistinguerEvals(free, base.freeItems);   // V11.6.71
   const out={seances:(r&&r.seances||[]).map(s=>({seqId:s.seqId, seanId:s.seanId})),
           lignes, freeItems:garde.concat(free), isolatedOps:[], skippedOps:[]};
   if(r && Array.isArray(r.seqSeules) && r.seqSeules.length) out.seqSeules=r.seqSeules.slice();   // V11.4.27
@@ -35315,6 +35318,49 @@ function _sdcEvalDuLibelle(seq, label, inter){
     return String(b.id);
   }
   return fin ? String(fin.id) : String(evs[0].id);
+}
+/** V11.6.71 — Deux /Eval d'un même cours qui désignent la même évaluation du chapitre (ou aucune)
+ *  partageaient la clé slot|cls|seqId|evalId : cocher l'une cochait l'autre. La 1re garde la clé ;
+ *  les suivantes reçoivent un identifiant PROPRE AU COURS, tiré de leur texte (« p_… »). Pures. */
+function _evalEstPropre(id){ return String(id||'').indexOf('p_')===0; }
+function _evalIdPropre(label){ return 'p_'+(String(label||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'evaluation'); }
+/** `L` = freeItems du cours (modifiés sur place) ; `avant` = ceux d'avant la modification : une
+ *  évaluation déjà là garde son identifiant, même si l'ordre des lignes change. Renvoie les éléments changés. */
+function _sdcDistinguerEvals(L, avant){
+  const ev=(L||[]).filter(f=>f && f.type==='eval'), txt=(f)=>(f.seqId||'')+'|'+_evalIdPropre(f.label);
+  const anc={}; (avant||[]).forEach(f=>{ if(f && f.type==='eval' && !(txt(f) in anc)) anc[txt(f)]=f.evalId||''; });
+  const pris=new Set(), changes=[], cle=(f)=>(f.seqId||'')+'|'+(f.evalId||'');
+  const pose=(f,id)=>{ if((f.evalId||'')!==id){ changes.push({fi:f, de:f.evalId||''}); f.evalId=id; } };
+  const connus=ev.filter(f=>txt(f) in anc), neufs=ev.filter(f=>!(txt(f) in anc));
+  connus.forEach(f=>{ if(_evalEstPropre(anc[txt(f)])) pose(f, anc[txt(f)]); });
+  connus.concat(neufs).forEach(f=>{
+    if(pris.has(cle(f))){ const b=_evalIdPropre(f.label); let id=b, k=2; while(pris.has((f.seqId||'')+'|'+id)) id=b+'-'+(k++); pose(f, id); }
+    pris.add(cle(f));
+  });
+  return changes;
+}
+/** Texte tapé d'une évaluation propre à un cours ('' si inconnue). */
+function _evalPropreTitre(evalId){
+  if(!_evalEstPropre(evalId)) return '';
+  const M=(S && S.edtProgMapping)||{};
+  for(const k in M){ const f=(M[k] && Array.isArray(M[k].freeItems) ? M[k].freeItems : []).find(x=>x && x.type==='eval' && x.evalId===evalId); if(f && f.label) return String(f.label); }
+  return '';
+}
+/** Au chargement : sépare les évaluations déjà enregistrées avec la même clé. Une coche « faite »
+ *  (et ses rattrapages) est recopiée : rien ne se décoche. Idempotente. Agit sur `D`. */
+function _sdcSeparerEvals(D){
+  let n=0; if(!D || !D.edtProgMapping) return n;
+  Object.keys(D.edtProgMapping).forEach(k=>{
+    const e=D.edtProgMapping[k]; if(!e || !Array.isArray(e.freeItems)) return;
+    _sdcDistinguerEvals(e.freeItems, []).forEach(c=>{
+      n++; const p=String(k).split('|'), b=p[0]+'|'+(p[1]||'')+'|'+(c.fi.seqId||'')+'|', av=b+c.de, ap=b+c.fi.evalId;
+      const X=D.evalDecisions||{}, V=D.evalVerifs||{};
+      if(!X[av] || X[av].status!=='done' || X[ap]) return;
+      X[ap]=JSON.parse(JSON.stringify(X[av]));
+      Object.keys(V).forEach(q=>{ if(q.indexOf(av+'|')===0 && !V[ap+q.slice(av.length)]) V[ap+q.slice(av.length)]=JSON.parse(JSON.stringify(V[q])); });
+    });
+  });
+  return n;
 }
 /** V11.6.35 — Réparation au chargement : évaluations tapées dans « Saisir mes cours »
  *  rattachées d'office à la FINALE alors que leur texte désigne une autre évaluation
@@ -36305,7 +36351,7 @@ function _sdcCompleterEnregistre(cls, slotKey, texte, texteCours){
   if(!Array.isArray(e.freeItems)) e.freeItems=[];
   if(!Array.isArray(e.lignes)) e.lignes=[];
   const t0=Date.now().toString(36), base='sdc_'+String(slotKey+cls).replace(/[^A-Za-z0-9]/g,'')+'_c'+t0+'_';
-  const n={eval:0, doc:0, taf:0}, tafs=[];
+  const n={eval:0, doc:0, taf:0}, tafs=[], avantFi=e.freeItems.map(f=>Object.assign({}, f));   // V11.6.71
   C.items.forEach((it,i)=>{
     n[it.type]++;
     if(it.type==='taf'){ tafs.push(it.label); return; }
@@ -36315,6 +36361,7 @@ function _sdcCompleterEnregistre(cls, slotKey, texte, texteCours){
     if(it.seanBloc){ fi.seqBloc=it.seqBloc; fi.seanBloc=it.seanBloc; }
     e.freeItems.push(fi); e.lignes.push({src:'cours', kind:it.type, fiId:fi.id});
   });
+  _sdcDistinguerEvals(e.freeItems, avantFi);   // V11.6.71 — l'évaluation ajoutée ne partage pas la coche d'une autre
   S.edtProgMapping[key]=e;
   if(typeof invalidateLayoutCache==='function') try{ invalidateLayoutCache(cls); }catch(err){}
   if(!S.seanceContentDraft) S.seanceContentDraft={};
@@ -47204,6 +47251,7 @@ function findEvalFreeItemAt(slotKey, clsCode, seqId, evalId){
   for(let i=0;i<entry.freeItems.length;i++){
     const fi = entry.freeItems[i];
     if(!fi || fi.type!=='eval' || (fi.seqId||'')!==(seqId||'')) continue;   // V11.5.52 — sans chapitre : '' = undefined
+    if(/^p_/.test(evalId||'')!==/^p_/.test(fi.evalId||'')) continue;   // V11.6.71 — propre au cours : jamais par défaut
     // Match strict par evalId si dispo des 2 côtés
     if(evalId && fi.evalId){
       if(fi.evalId === evalId) return {fi, idx:i};
@@ -56266,7 +56314,7 @@ function openSaveSeance(){
       const _progE = getProgression(lv)||[];
       const _seqE = _progE.find(s=>s.id===_seqIdEv);
       const _evRefB = (_seqE && Array.isArray(_seqE.evals) && _evalId) ? _seqE.evals.find(e=>e&&e.id===_evalId) : null;
-      const _label = (_evRefB && (_evRefB.titre || _evRefB.contenu)) || ((_seqE&&_seqE.evalContenu) || fi.label || 'Évaluation');
+      const _label = (_evalEstPropre(_evalId) && fi.label) || (_evRefB && (_evRefB.titre || _evRefB.contenu)) || ((_seqE&&_seqE.evalContenu) || fi.label || 'Évaluation');   // V11.6.71
       const _durTxt = (fi.duree>0) ? ' ('+fi.duree+'mn)' : '';
       const _decEv = readEvalDecision(slotKey, curCls, _seqIdEv, _evalId);
       const _curEv = _decEv ? _decEv.status : 'pending';
@@ -65757,7 +65805,7 @@ function _evlRattrapRecap(verifs, classes, infoDe, ordreDe){
 function _evlRattrapDonnees(){
   const Cf=_evlClassesFiltre(_reuClasses(), _evl.niv, _evl.cls);
   Cf.forEach(c=>{ try{ _evalVerifsResync(c); }catch(e){} });
-  const info=(g)=>{ try{ const seq=(getProgression(g.lv)||[]).find(s=>s && s.id===g.seqId); /* V11.5.99 — « 3e » (avant : « 3 », jamais trouvé) */ const ev=seq && (seq.evals||[]).find(e=>e && e.id===g.evalId);
+  const info=(g)=>{ try{ const tp=_evalPropreTitre(g.evalId); if(tp) return {titre:tp}; const seq=(getProgression(g.lv)||[]).find(s=>s && s.id===g.seqId); /* V11.5.99 — « 3e » (avant : « 3 », jamais trouvé) */ const ev=seq && (seq.evals||[]).find(e=>e && e.id===g.evalId);
       if(ev) return {titre:ev.titre||ev.contenu||(seq.titre ? 'Évaluation · '+seq.titre : ''), type:(typeof _evalTypeLabel==='function') ? _evalTypeLabel(ev) : ''};
       if(seq && seq.evalContenu) return {titre:seq.evalContenu}; }catch(e){} return null; };
   const ordre=(cls, u)=>{ const L=((S.cl && S.cl[cls] && S.cl[cls].students)||[]), i=L.indexOf(u); return i<0 ? 9999 : i; };
